@@ -335,7 +335,7 @@ then fails until the fix, which lands with it.
 `browserTests/` is a Playwright project that drives the built wasm demo in
 Chromium. Compose mirrors the semantics tree into the page for accessibility;
 the tests find controls there, click the canvas at their bounds, and read the
-editor's text from its textbox node (the input session's textarea is edited by
+editor's text from its textbox node (the input session's field is edited by
 the browser too, so it proves nothing). Build the demo, then run:
 
 ```bash
