@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -27,6 +26,7 @@ import com.darkrockstudios.texteditor.state.moveToNextWord
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
+import utils.standaloneFontFamilyResolver
 
 /**
  * Timings on a 200,000-character document (2,000 lines of 99 characters). Skipped
@@ -62,7 +62,7 @@ class LongDocumentBenchmark {
 
 	private fun editor(lines: Int = 2_000, softWrap: Boolean = true): TextEditorState {
 		val measurer = TextMeasurer(
-			defaultFontFamilyResolver = createFontFamilyResolver(),
+			defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 			defaultDensity = Density(1f, 1f),
 			defaultLayoutDirection = LayoutDirection.Ltr,
 		)

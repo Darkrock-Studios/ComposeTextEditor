@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -25,6 +24,7 @@ import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
+import utils.standaloneFontFamilyResolver
 
 /**
  * Timings for decoration layers over 5,000 lines of code-like text with a
@@ -59,7 +59,7 @@ class DecorationBenchmark {
 	}
 
 	private fun editor(): TextEditorState {
-		val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
+		val measurer = TextMeasurer(standaloneFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
 		val text = (0 until 5_000).joinToString("\n", transform = ::line)
 		val state = TextEditorState(scope = scope, measurer = measurer, initialText = AnnotatedString(text))
 		state.textStyle = state.textStyle.copy(fontFamily = FontFamily.Monospace)

@@ -75,13 +75,14 @@ internal suspend fun TextEditorState.startSkikoInputSession(
 	exposeTextLayout: Boolean = false,
 	echoesKeys: Boolean = false,
 	imeResync: SkikoImeResync = SkikoImeResync.None,
-	composingFieldValue: () -> TextFieldValue? = { null },
+	fieldValue: (TextFieldValue) -> TextFieldValue = { it },
+	editorToken: Any = this,
 	onRun: CoroutineScope.(ImeOptions) -> Unit = {},
 ): Nothing = coroutineScope {
 	snapshotFlow(imeOptions).collectLatest { options ->
 		coroutineScope {
 			onRun(options)
-			runSkikoInputMethod(session, options, exposeTextLayout, echoesKeys, imeResync, composingFieldValue)
+			runSkikoInputMethod(session, editorToken, options, exposeTextLayout, echoesKeys, imeResync, fieldValue)
 		}
 	}
 	throw CancellationException("The keyboard options stopped")
@@ -90,18 +91,20 @@ internal suspend fun TextEditorState.startSkikoInputSession(
 /** One run of the platform's input method with [imeOptions]; see [startSkikoInputSession]. */
 private suspend fun TextEditorState.runSkikoInputMethod(
 	session: PlatformTextInputSession,
+	editorToken: Any,
 	imeOptions: ImeOptions,
 	exposeTextLayout: Boolean,
 	echoesKeys: Boolean,
 	imeResync: SkikoImeResync,
-	composingFieldValue: () -> TextFieldValue?,
+	fieldValue: (TextFieldValue) -> TextFieldValue,
 ): Nothing = coroutineScope {
 	val request = SkikoTextEditorInputMethodRequest(
 		this@runSkikoInputMethod,
 		imeOptions,
 		exposeTextLayout,
 		echoesKeys,
-		composingFieldValue,
+		fieldValue,
+		editorToken,
 	)
 	when (imeResync) {
 		SkikoImeResync.None -> Unit
@@ -146,6 +149,37 @@ private suspend fun TextEditorState.restartingInputMethod(
 	throw CancellationException("The platform ended the input method")
 }
 
+private fun TextEditorState.attachedCanvasCoordinates(): LayoutCoordinates? {
+	// The coordinates are a plain field. The viewport size and the canvas's position
+	// are snapshot state that change with every resize (a rotation) and move (the
+	// window shifting for a soft keyboard), so reading them lets an observer of the
+	// rectangles follow both.
+	viewportSize
+	canvasPositionInRoot
+	return canvasLayoutCoordinates?.takeIf { it.isAttached }
+}
+
+/** The editor's canvas in root coordinates, unclipped; null until it is laid out and attached. */
+internal fun TextEditorState.canvasBoundsInRoot(): Rect? {
+	val coords = attachedCanvasCoordinates() ?: return null
+	val origin = coords.positionInRoot()
+	val size = coords.size
+	return Rect(
+		left = origin.x,
+		top = origin.y,
+		right = origin.x + size.width,
+		bottom = origin.y + size.height,
+	)
+}
+
+/**
+ * Runs [block] as one batch of platform edits outside a session, with the semantics a
+ * session's [SkikoTextEditingScope] gives them.
+ */
+internal fun TextEditorState.platformEdit(block: TextEditingScope.() -> Unit) {
+	imeBatch { SkikoTextEditingScope(this, KeyboardBackspace(), echoesKeys = false).block() }
+}
+
 /**
  * How a skiko platform makes its input method drop what it assumed about the text when
  * the editor answered a request without the edit the IME expected.
@@ -176,29 +210,25 @@ internal sealed interface SkikoImeResync {
  *   the caret for a caret key and typing a tab for Tab, and repeats a held one itself:
  *   UIKit does. Its edits while such a key is held go to [TextEditorState.heldKey]
  *   instead of the document.
+ * @param fieldValue What the platform's own field should hold for the editor's value; web
+ *   mirrors [value] into its field.
+ * @param editorToken The editor this request is for. iOS binds the session only to the text
+ *   input registered under the same token (`CaptureViewForIme`).
  */
 internal class SkikoTextEditorInputMethodRequest(
 	private val editorState: TextEditorState,
 	override val imeOptions: ImeOptions,
 	private val exposeTextLayout: Boolean = false,
 	private val echoesKeys: Boolean = false,
-	private val composingFieldValue: () -> TextFieldValue? = { null },
+	private val fieldValue: (TextFieldValue) -> TextFieldValue = { it },
+	override val editorToken: Any = editorState,
 ) : PlatformTextInputMethodRequest {
 
 	/** Live view of the editor as the CharSequence + selection + composition Compose expects. */
 	override val state: ComposeTextEditorState = ImeComposeStateAdapter()
 
-	/**
-	 * The editor's value, unless the platform's own field is composing: web mirrors this
-	 * into its textarea a task after the edit it follows, while the browser updates the
-	 * textarea with each composition step as it comes, so the editor's value can be a
-	 * step behind and would rewrite the textarea under the composition, which Chrome then
-	 * drops and starts again. The field's own value makes that mirror a no-op.
-	 */
-	override val value: () -> TextFieldValue = {
-		val editor = editorValue()
-		composingFieldValue() ?: editor
-	}
+	/** What the platform's own field should hold: [fieldValue] of the editor's value. Web mirrors it. */
+	override val value: () -> TextFieldValue = { fieldValue(editorValue()) }
 
 	/** The editor's text and selection, read so that an observer re-runs on an edit. */
 	internal fun editorValue(): TextFieldValue {
@@ -240,15 +270,15 @@ internal class SkikoTextEditorInputMethodRequest(
 		// caret is measured here. Observers re-run on a caret move only, as the platforms'
 		// geometry tracking expects; a scroll alone does not move the rectangle.
 		editorState.cursorPosition
-		attachedCoordinates()?.let {
+		editorState.attachedCanvasCoordinates()?.let {
 			Snapshot.withoutReadObservation { editorState.imeCaretInRoot() }
 				?.let { caret -> Rect(left = caret.x, top = caret.top, right = caret.x, bottom = caret.bottom) }
 		}
 	}
 
-	override val textFieldRectInRoot: () -> Rect? = { editorBoundsInRoot() }
+	override val textFieldRectInRoot: () -> Rect? = { editorState.canvasBoundsInRoot() }
 
-	override val textClippingRectInRoot: () -> Rect? = { editorBoundsInRoot() }
+	override val textClippingRectInRoot: () -> Rect? = { editorState.canvasBoundsInRoot() }
 
 	/**
 	 * Where [textLayoutResult]'s origin sits, in root coordinates: the canvas origin less
@@ -257,7 +287,7 @@ internal class SkikoTextEditorInputMethodRequest(
 	 * input the editor runs on reads it only to know the geometry changed.
 	 */
 	override val unclippedTextOffsetInRoot: () -> Offset? = {
-		attachedCoordinates()?.let { coords ->
+		editorState.attachedCanvasCoordinates()?.let { coords ->
 			val origin = coords.positionInRoot()
 			Offset(origin.x - editorState.scrollX, origin.y - editorState.scrollState.value + editorState.firstRowTop())
 		}
@@ -268,28 +298,6 @@ internal class SkikoTextEditorInputMethodRequest(
 	/** One block is one batch: its later commands address the text as the platform holds it. */
 	override val editText: (TextEditingScope.() -> Unit) -> Unit = { block ->
 		editorState.imeBatch { SkikoTextEditingScope(editorState, keyboardBackspace, echoesKeys).block() }
-	}
-
-	private fun attachedCoordinates(): LayoutCoordinates? {
-		// The coordinates are a plain field. The viewport size and the canvas's position
-		// are snapshot state that change with every resize (a rotation) and move (the
-		// window shifting for a soft keyboard), so reading them lets an observer of the
-		// rectangles follow both.
-		editorState.viewportSize
-		editorState.canvasPositionInRoot
-		return editorState.canvasLayoutCoordinates?.takeIf { it.isAttached }
-	}
-
-	private fun editorBoundsInRoot(): Rect? {
-		val coords = attachedCoordinates() ?: return null
-		val origin = coords.positionInRoot()
-		val size = coords.size
-		return Rect(
-			left = origin.x,
-			top = origin.y,
-			right = origin.x + size.width,
-			bottom = origin.y + size.height,
-		)
 	}
 
 	/**

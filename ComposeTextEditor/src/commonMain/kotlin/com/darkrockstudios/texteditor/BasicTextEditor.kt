@@ -170,8 +170,9 @@ fun BasicTextEditor(
 	// Input, edits and the edit semantics follow this; the caret and navigation follow enabled.
 	val editable = enabled && !readOnly
 
-	// Capture platform view for IME cursor synchronization (Android only)
-	CaptureViewForIme(state)
+	// Names this editor to its input sessions, apart from other editors on the same state.
+	val inputRequester = remember { TextInputRequester() }
+	CaptureViewForIme(state, inputRequester)
 	PlatformAccessibilityBridge()
 	ClipboardEventsEffect(state)
 	PrimarySelectionEffect(state)
@@ -185,7 +186,6 @@ fun BasicTextEditor(
 	// The platform's own: a stretch on Android, Compose's bounce on iOS, none on desktop.
 	val overscrollEffect = rememberOverscrollEffect()
 
-	val inputRequester = remember { TextInputRequester() }
 	val singleLine = lineLimits == EditorLineLimits.SingleLine
 	val inputModifierElement = remember(state, clipboard, editable, keyBindings, singleLine) {
 		TextEditorInputModifierElement(state, clipboard, editable, keyBindings, inputRequester, singleLine)

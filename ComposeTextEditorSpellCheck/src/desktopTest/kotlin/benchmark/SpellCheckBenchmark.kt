@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -29,6 +28,7 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.Assume.assumeTrue
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
+import utils.standaloneFontFamilyResolver
 
 /**
  * Timings for spell check and diagnostics over 5,000 lines of prose with two
@@ -60,7 +60,7 @@ class SpellCheckBenchmark {
 	}
 
 	private fun editor(): TextEditorState {
-		val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
+		val measurer = TextMeasurer(standaloneFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
 		val text = (0 until lineCount).joinToString("\n", transform = ::line)
 		val state = TextEditorState(scope = scope, measurer = measurer, initialText = AnnotatedString(text))
 		state.onViewportSizeChange(Size(900f, 800f))

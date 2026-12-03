@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -18,6 +17,7 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import utils.standaloneFontFamilyResolver
 
 /**
  * A ranged relayout must land on exactly the state a full relayout would produce.
@@ -32,7 +32,7 @@ class RangedRelayoutParityTest {
 	private val highlight = HighlightSpanStyle(Color.Yellow)
 
 	private fun realTextMeasurer(): TextMeasurer = TextMeasurer(
-		defaultFontFamilyResolver = createFontFamilyResolver(),
+		defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 		defaultDensity = Density(1f, 1f),
 		defaultLayoutDirection = LayoutDirection.Ltr,
 	)

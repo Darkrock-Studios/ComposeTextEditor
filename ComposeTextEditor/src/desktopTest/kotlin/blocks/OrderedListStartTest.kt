@@ -3,7 +3,6 @@ package blocks
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -26,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import utils.standaloneFontFamilyResolver
 
 /**
  * An ordered list's start number: kept on the list's first item, honored by the
@@ -36,7 +36,7 @@ class OrderedListStartTest {
 	private fun TestScope.editor(blockLines: String): TextEditorState {
 		val state = TextEditorState(
 			scope = this,
-			measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr),
+			measurer = TextMeasurer(standaloneFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr),
 		)
 		state.onViewportSizeChange(Size(800f, 800f))
 		state.setBlockLines(blockLines)

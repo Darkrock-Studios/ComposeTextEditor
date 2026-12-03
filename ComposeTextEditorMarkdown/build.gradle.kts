@@ -17,7 +17,11 @@ kotlin {
 	jvm("desktop")
 	androidLibrary {
 		namespace = "com.darkrockstudios.texteditor.markdown"
-		compileSdk = libs.versions.android.compileSdk.get().toInt()
+		compileSdk {
+			version = release(libs.versions.android.compileSdk.get().toInt()) {
+				minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+			}
+		}
 		minSdk = libs.versions.android.minSdk.get().toInt()
 
 		compilerOptions {

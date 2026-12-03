@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { expectText, openBlankEditor } from './editor';
+import { awaitFieldCaret, awaitFieldSelection, expectText, openBlankEditor } from './editor';
 
 // Real key presses in Chromium against the built wasm demo.
 
@@ -15,6 +15,9 @@ test('typed keys insert text', async ({ page }) => {
 test('Enter splits the line and Backspace deletes', async ({ page }) => {
 	await page.keyboard.type('one');
 	await page.keyboard.press('Enter');
+	// The browser's own line break is cancelled; the editor's reaches the field a frame
+	// later, and the field places the next insert. A person cannot type that fast.
+	await awaitFieldCaret(page, 4);
 	await page.keyboard.type('two');
 	await page.keyboard.press('Backspace');
 	await expectText(page, 'one\ntw');
@@ -23,7 +26,9 @@ test('Enter splits the line and Backspace deletes', async ({ page }) => {
 test('typing replaces a Shift+Arrow selection', async ({ page }) => {
 	await page.keyboard.type('hello');
 	await page.keyboard.press('Shift+ArrowLeft');
+	await awaitFieldSelection(page, 4, 5);
 	await page.keyboard.press('Shift+ArrowLeft');
+	await awaitFieldSelection(page, 3, 5);
 	await page.keyboard.type('p');
 	await expectText(page, 'help');
 });

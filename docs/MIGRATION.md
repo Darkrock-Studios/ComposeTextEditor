@@ -330,3 +330,16 @@ menu when it leaves composition.
 
 Source that names its arguments is unchanged. Code compiled against 3.5 that calls
 `SpellCheckingTextEditor` must be recompiled.
+
+## Compose Multiplatform 1.13
+
+3.7.0 builds against Compose Multiplatform 1.13.0, and a host must be on 1.13 too.
+
+- **Drag and drop.** `DragAndDropTransferAction` is a value class in 1.13. Source is
+  unchanged, but a host on 1.13 needs 3.7.0: earlier builds fail at runtime.
+- **iOS keyboard.** 1.13 opens the keyboard only for a text input registered under the
+  request's `editorToken`. The editor registers its own, so nothing changes for a host.
+- **Text without a window.** 1.13 registers its text backend when a scene starts. Code
+  that measures text before any window or scene, such as a headless export or a test
+  that builds a `FontFamily.Resolver` itself, must call `androidx.compose.ui.platform.registerSkikoComposeImplementation()`
+  (`@InternalComposeUiApi`) first.

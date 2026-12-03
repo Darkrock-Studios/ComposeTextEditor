@@ -8,8 +8,10 @@ import com.darkrockstudios.texteditor.state.TextEditorState
  * On Android, this creates a PlatformTextInputMethodRequest with an InputConnection.
  * Desktop, iOS, and WASM start the skiko request shared in `skikoMain` (composed
  * input, marked text, autocorrect, and on web and iOS plain typing too).
+ *
+ * @param editorToken The token [CaptureViewForIme] registered this editor under.
  */
-expect class TextEditorTextInputService(state: TextEditorState) {
+expect class TextEditorTextInputService(state: TextEditorState, editorToken: Any = state) {
 	/**
 	 * Starts the platform-specific input method.
 	 * On Android: opens the soft keyboard and establishes an InputConnection.
@@ -24,6 +26,6 @@ expect class TextEditorTextInputService(state: TextEditorState) {
  * Whether a session may start with the soft keyboard asked to stay down, for input turned
  * back on under focus. On Android the request to hide cancels the session's own request
  * to show before either reaches the keyboard; desktop has no soft keyboard. On iOS and the
- * web the keyboard is tied to the session's first responder or focused text area.
+ * web the keyboard is tied to the session's first responder or focused field.
  */
 internal expect val startsInputQuietly: Boolean

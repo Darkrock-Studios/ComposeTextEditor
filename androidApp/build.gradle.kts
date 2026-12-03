@@ -15,7 +15,11 @@ kotlin {
 
 android {
 	namespace = "com.darkrockstudios.texteditor.sample"
-	compileSdk = libs.versions.android.compileSdk.get().toInt()
+	compileSdk {
+		version = release(libs.versions.android.compileSdk.get().toInt()) {
+			minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+		}
+	}
 	defaultConfig {
 		applicationId = "com.darkrockstudios.texteditor.sample"
 		minSdk = libs.versions.android.minSdk.get().toInt()
@@ -65,4 +69,9 @@ dependencies {
 	androidTestImplementation(projects.composeTextEditorMarkdown)
 	debugImplementation(libs.ui.tooling)
 	debugImplementation(libs.ui.test.manifest)
+
+	// AGP holds the test classpath to the app's versions, and ui-test-junit4 needs this one.
+	constraints {
+		implementation(libs.androidx.concurrent.futures)
+	}
 }

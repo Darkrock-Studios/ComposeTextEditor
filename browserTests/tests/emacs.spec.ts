@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { awaitFieldCaret, expectText, inputField, openBlankEditor } from './editor';
 
 /*
- * macOS gives every text view Cocoa's Emacs-style Ctrl chords, the browser's textarea
- * included, and the editor binds the same chords. Compose turns the textarea's own
+ * macOS gives every text view Cocoa's Emacs-style Ctrl chords, the browser's field
+ * included, and the editor binds the same chords. Compose turns the field's own
  * backspace into an edit unless the key was Backspace itself, so Ctrl+H deleted twice in
  * Chrome. The page is told it runs on a Mac, whatever the host.
  */
@@ -42,13 +42,13 @@ test('Ctrl+H deletes one character', async ({ page }) => {
 	await expectText(page, 'abcx');
 });
 
-test("the textarea's own action is prevented for Ctrl chords", async ({ page }) => {
+test("the field's own action is prevented for Ctrl chords", async ({ page }) => {
 	for (const key of ['a', 'e', 'f', 'b', 'n', 'p', 'd', 'h', 'k', 'y', 'o', 't']) {
 		expect(await chord(page, key), `Ctrl+${key}`).toBe(true);
 	}
 });
 
-// Cmd+C, X and V must reach the textarea, whose copy, cut and paste events carry the clipboard.
+// Cmd+C, X and V must reach the field, whose copy, cut and paste events carry the clipboard.
 test('Cmd chords keep their default', async ({ page }) => {
 	for (const key of ['a', 'c', 'x', 'v', 'h']) {
 		expect(await chord(page, key, 'metaKey'), `Cmd+${key}`).toBe(false);

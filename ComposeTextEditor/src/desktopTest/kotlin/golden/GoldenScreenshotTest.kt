@@ -48,6 +48,8 @@ class GoldenScreenshotTest {
 			// The blink runs on the stopped test clock: show the caret for the capture.
 			test.runOnIdle { state.cursor.setVisible() }
 			test.mainClock.advanceTimeByFrame()
+			// A popup (the touch handles) draws a frame after it is shown.
+			test.mainClock.advanceTimeByFrame()
 			assertMatchesGolden(name)
 		}
 

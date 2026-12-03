@@ -2,7 +2,6 @@ package texteditor
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -16,6 +15,7 @@ import com.darkrockstudios.texteditor.state.moveCursorUp
 import kotlinx.coroutines.test.TestScope
 import org.junit.Test
 import kotlin.test.assertEquals
+import utils.standaloneFontFamilyResolver
 
 /**
  * Layout is skipped while the viewport is collapsed, so [TextEditorState.lineOffsets]
@@ -38,7 +38,7 @@ class StaleLayoutCursorTest {
 	private fun collapsedState(initialText: String = ""): TextEditorState = TextEditorState(
 		scope = testScope,
 		measurer = TextMeasurer(
-			defaultFontFamilyResolver = createFontFamilyResolver(),
+			defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 			defaultDensity = density,
 			defaultLayoutDirection = LayoutDirection.Ltr,
 		),

@@ -86,7 +86,8 @@ internal class TextEditorInputModifierNode(
 
 	private var inputSessionJob: Job? = null
 	private var imeCursorSync: ImeCursorSync? = null
-	private var isFocused = false
+	internal var isFocused = false
+		private set
 
 	override fun onAttach() {
 		inputRequester?.node = this
@@ -172,7 +173,7 @@ internal class TextEditorInputModifierNode(
 					// The platform's session: an InputConnection on Android, the shared
 					// skiko request elsewhere. See TextEditorTextInputService.
 					state.inputSessionRunning = true
-					TextEditorTextInputService(state).startInput(this)
+					TextEditorTextInputService(state, inputRequester ?: state).startInput(this)
 				}
 			} finally {
 				if (inputSessionJob === job) {

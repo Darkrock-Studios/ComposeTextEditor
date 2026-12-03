@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -28,6 +27,7 @@ import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import utils.standaloneFontFamilyResolver
 
 /**
  * A lazy load, once settled, lands on exactly the rows a pass that shaped everything at
@@ -41,7 +41,7 @@ class LazyLoadParityTest {
 	private val highlight = HighlightSpanStyle(Color.Yellow)
 
 	private fun measurer(): TextMeasurer = TextMeasurer(
-		defaultFontFamilyResolver = createFontFamilyResolver(),
+		defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 		defaultDensity = Density(1f, 1f),
 		defaultLayoutDirection = LayoutDirection.Ltr,
 	)

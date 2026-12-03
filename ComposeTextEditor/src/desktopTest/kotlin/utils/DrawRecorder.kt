@@ -115,13 +115,25 @@ private class RecordingCanvas(private val inner: Canvas) : Canvas by inner {
 	}
 }
 
-/** The bounds of each contour of this path, from its points (control points included). */
+/**
+ * The bounds of each contour of this path, from its points (control points included).
+ * Iterates into an array: skiko's `PathSegment`-returning `next()` throws on a conic.
+ */
 private fun Path.contourBounds(): List<Rect> {
 	val contours = mutableListOf<MutableList<Offset>>()
-	for (segment in this) {
-		if (segment.type == PathSegment.Type.Move) contours += mutableListOf<Offset>()
-		val points = segment.points
-		for (i in 0 until points.size / 2) contours.lastOrNull()?.add(Offset(points[2 * i], points[2 * i + 1]))
+	val iterator = iterator()
+	val points = FloatArray(8)
+	while (iterator.hasNext()) {
+		val type = iterator.next(points)
+		if (type == PathSegment.Type.Move) contours += mutableListOf<Offset>()
+		val count = when (type) {
+			PathSegment.Type.Move -> 1
+			PathSegment.Type.Line -> 2
+			PathSegment.Type.Quadratic, PathSegment.Type.Conic -> 3
+			PathSegment.Type.Cubic -> 4
+			else -> 0
+		}
+		for (i in 0 until count) contours.lastOrNull()?.add(Offset(points[2 * i], points[2 * i + 1]))
 	}
 	return contours.filter { it.isNotEmpty() }.map { points ->
 		Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
