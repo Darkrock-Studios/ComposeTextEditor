@@ -402,18 +402,28 @@ private fun rewriteBackingField(
 	if (!field) return;
 	// One text node, as Compose keeps it: its offsets are the text's.
 	if (field.textContent !== text) field.textContent = text;
-	// Only a focused field's selection is the document's to move.
-	if (root.activeElement !== field) return;
-	const selection = window.getSelection();
-	if (!selection) return;
-	const node = field.firstChild;
-	if (!node) {
-		selection.setBaseAndExtent(field, 0, field, 0);
-	} else if (backward) {
-		selection.setBaseAndExtent(node, end, node, start);
-	} else {
-		selection.setBaseAndExtent(node, start, node, end);
-	}
+	const select = () => {
+		const selection = window.getSelection();
+		if (!selection) return;
+		const node = field.firstChild;
+		if (!node) {
+			selection.setBaseAndExtent(field, 0, field, 0);
+		} else if (backward) {
+			selection.setBaseAndExtent(node, end, node, start);
+		} else {
+			selection.setBaseAndExtent(node, start, node, end);
+		}
+	};
+	if (field.__pendingSelect) field.removeEventListener('focus', field.__pendingSelect);
+	field.__pendingSelect = null;
+	if (root.activeElement === field) return select();
+	// The document's selection is elsewhere until the field is focused again, which a
+	// direct focus() (the canvas handing focus back) does without restoring Compose's.
+	field.__pendingSelect = () => {
+		field.__pendingSelect = null;
+		if (field.textContent === text) select();
+	};
+	field.addEventListener('focus', field.__pendingSelect, { once: true });
 }"""
 )
 
