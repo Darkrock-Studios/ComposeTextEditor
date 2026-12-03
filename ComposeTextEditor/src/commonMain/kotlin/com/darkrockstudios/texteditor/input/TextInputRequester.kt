@@ -18,4 +18,7 @@ internal class TextInputRequester {
 
 	/** The editor's line limit and default action, for an edit aimed at it without focus. */
 	val editor: FocusedEditor? get() = node?.editor
+
+	/** Whether this editor has focus and takes edits. */
+	val takesInput: Boolean get() = node?.let { it.isFocused && it.enabled } == true
 }

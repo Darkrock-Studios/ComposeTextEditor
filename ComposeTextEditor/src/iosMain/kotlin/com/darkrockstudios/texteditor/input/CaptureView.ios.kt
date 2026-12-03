@@ -31,9 +31,11 @@ actual fun CaptureViewForIme(state: TextEditorState, editorToken: Any) {
 	var holder by remember { mutableStateOf<TextInputContainer.Holder?>(null) }
 
 	DisposableEffect(container, state, editorToken) {
-		val created = container.createTextInput(EditorTextInputDelegate(state, editorToken))
+		val delegate = EditorTextInputDelegate(state, editorToken)
+		val created = container.createTextInput(delegate)
 		holder = created
 		onDispose {
+			delegate.removed = true
 			created.remove()
 			if (holder === created) holder = null
 		}
@@ -56,6 +58,9 @@ private class EditorTextInputDelegate(
 ) : TextInputContainer.Delegate {
 
 	override val text: String get() = state.getAllPlainText()
+
+	/** Set once the view is removed: a late callback from UIKit then edits nothing. */
+	var removed = false
 
 	override val isFocused: Boolean get() = state.isFocused
 
@@ -89,6 +94,9 @@ private class EditorTextInputDelegate(
 	override fun unmarkText() = edit { finishComposingText() }
 
 	private inline fun edit(crossinline block: TextEditingScope.() -> Unit) {
-		if (state.isFocused) state.platformEdit { block() }
+		// The token is the editor's own requester (BasicTextEditor): with two editors on one
+		// state, only the one taking input edits.
+		val takesInput = (editorToken as? TextInputRequester)?.takesInput ?: state.isFocused
+		if (!removed && takesInput) state.platformEdit { block() }
 	}
 }
