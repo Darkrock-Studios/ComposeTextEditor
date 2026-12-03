@@ -108,7 +108,7 @@ private suspend fun TextEditorState.runSkikoInputMethod(
 	)
 	when (imeResync) {
 		SkikoImeResync.None -> Unit
-		is SkikoImeResync.Rewrite -> launch { onImeResync { imeResync.rewrite(request.value()) } }
+		is SkikoImeResync.Rewrite -> launch { onImeResync { imeResync.rewrite(request.editorValue()) } }
 		SkikoImeResync.RestartInput -> return@coroutineScope restartingInputMethod(session, request)
 	}
 	session.startInputMethod(request)

@@ -529,8 +529,8 @@ browser reports for it (`getTargetRanges`), so the field's own caret decides
 where typing lands. A caret after a final line break has no line to sit on,
 and Chrome moves it before the break, so the next character would land on the
 line above; `value()` ends with one more line break when the editor's text
-ends with one, past every offset the editor's text uses. A resync writes
-`value()` too. The mirror drops a selection's direction, and a key the browser
+ends with one, past every offset the editor's text uses, and a resync
+writes the editor's value the same way. The mirror drops a selection's direction, and a key the browser
 applies to the field itself (an arrow, Shift+Arrow) moves the field's own
 selection until the next frame's mirror, so a key within that frame works
 from a stale field. No person types that fast; the browser tests wait for the

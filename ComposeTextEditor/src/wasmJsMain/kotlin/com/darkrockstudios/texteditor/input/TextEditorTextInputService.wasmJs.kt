@@ -118,12 +118,9 @@ private class BackingField {
 	 * What the field should hold for the editor's [value]. While the browser composes in
 	 * the field, the field's own value: it runs ahead of the editor, and the editor's would
 	 * rewrite it under the composition. Otherwise the editor's, with a line break after a
-	 * trailing one: a caret past a final line break has no line to sit on, so Chrome puts
-	 * it before the break and the next insert lands on the line above. The extra break is
-	 * past every offset of the editor's text.
+	 * trailing one (see [withLineAtEnd]).
 	 */
-	fun mirror(value: TextFieldValue): TextFieldValue =
-		composingValue() ?: if (value.text.endsWith('\n')) value.copy(text = value.text + "\n") else value
+	fun mirror(value: TextFieldValue): TextFieldValue = composingValue() ?: value.withLineAtEnd()
 
 	/**
 	 * What the field holds while the browser composes in it, which runs ahead of the
@@ -150,10 +147,19 @@ private class BackingField {
 	 */
 	fun rewrite(value: TextFieldValue) {
 		val root = findRoot() ?: return
-		val selection = value.selection
-		rewriteBackingField(root, BACKING_FIELD, value.text, selection.min, selection.max, selection.reversed)
+		val field = value.withLineAtEnd()
+		val selection = field.selection
+		rewriteBackingField(root, BACKING_FIELD, field.text, selection.min, selection.max, selection.reversed)
 	}
 }
+
+/**
+ * This value with a line break after a trailing one: a caret past a final line break has
+ * no line to sit on, so Chrome puts it before the break and the next insert lands on the
+ * line above. The extra break is past every offset of the editor's text.
+ */
+private fun TextFieldValue.withLineAtEnd(): TextFieldValue =
+	if (text.endsWith('\n')) copy(text = text + "\n") else this
 
 private const val ROOT_LOOKUP_ATTEMPTS = 10
 private const val ROOT_LOOKUP_INTERVAL_MS = 16L
