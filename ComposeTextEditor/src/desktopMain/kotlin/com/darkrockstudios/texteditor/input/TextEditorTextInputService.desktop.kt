@@ -17,10 +17,11 @@ import com.darkrockstudios.texteditor.state.TextEditorState
  * beyond its own composition, so there is nothing to resync.
  */
 actual class TextEditorTextInputService actual constructor(
-	private val state: TextEditorState
+	private val state: TextEditorState,
+	private val editorToken: Any,
 ) {
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing =
-		state.startSkikoInputSession(session, { ImeOptions.Default }, imeResync = SkikoImeResync.None)
+		state.startSkikoInputSession(session, { ImeOptions.Default }, imeResync = SkikoImeResync.None, editorToken = editorToken)
 }
 
 internal actual val startsInputQuietly: Boolean = true

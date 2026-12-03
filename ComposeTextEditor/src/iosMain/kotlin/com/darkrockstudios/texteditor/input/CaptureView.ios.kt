@@ -26,12 +26,12 @@ import kotlinx.coroutines.flow.filterNotNull
  */
 @OptIn(InternalComposeUiApi::class)
 @Composable
-actual fun CaptureViewForIme(state: TextEditorState) {
+actual fun CaptureViewForIme(state: TextEditorState, editorToken: Any) {
 	val container = LocalTextInputContainer.current
 	var holder by remember { mutableStateOf<TextInputContainer.Holder?>(null) }
 
-	DisposableEffect(container, state) {
-		val created = container.createTextInput(EditorTextInputDelegate(state))
+	DisposableEffect(container, state, editorToken) {
+		val created = container.createTextInput(EditorTextInputDelegate(state, editorToken))
 		holder = created
 		onDispose {
 			created.remove()
@@ -50,8 +50,10 @@ actual fun CaptureViewForIme(state: TextEditorState) {
  * editor only while it takes input; a read-only or unfocused editor keeps its text.
  */
 @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)
-private class EditorTextInputDelegate(private val state: TextEditorState) : TextInputContainer.Delegate {
-	override val editorToken: Any get() = state
+private class EditorTextInputDelegate(
+	private val state: TextEditorState,
+	override val editorToken: Any,
+) : TextInputContainer.Delegate {
 
 	override val text: String get() = state.getAllPlainText()
 

@@ -32,7 +32,8 @@ import kotlin.js.ExperimentalWasmJsInterop
  * [presetAutocapitalize].
  */
 actual class TextEditorTextInputService actual constructor(
-	private val state: TextEditorState
+	private val state: TextEditorState,
+	private val editorToken: Any,
 ) {
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing {
 		val field = BackingField()
@@ -43,6 +44,7 @@ actual class TextEditorTextInputService actual constructor(
 			{ state.skikoImeOptions() },
 			imeResync = SkikoImeResync.Rewrite(field::rewrite),
 			composingFieldValue = field::composingValue,
+			editorToken = editorToken,
 			onRun = { options ->
 				val autocapitalize = options.capitalization.autocapitalize
 				// onRun runs just before the run starts Compose's input method, which

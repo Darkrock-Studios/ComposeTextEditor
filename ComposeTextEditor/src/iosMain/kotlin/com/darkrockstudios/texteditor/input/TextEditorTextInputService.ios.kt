@@ -10,12 +10,19 @@ import com.darkrockstudios.texteditor.state.TextEditorState
  * the editor's `keyboardSettings`, and a change starts the session again with them.
  */
 actual class TextEditorTextInputService actual constructor(
-	private val state: TextEditorState
+	private val state: TextEditorState,
+	private val editorToken: Any,
 ) {
 	// UIKit's spacebar trackpad hit-tests the text through the request's layout, and
 	// UIKit acts on a hardware arrow key or Tab as well as the editor.
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing =
-		state.startSkikoInputSession(session, { state.skikoImeOptions() }, exposeTextLayout = true, echoesKeys = true)
+		state.startSkikoInputSession(
+			session,
+			{ state.skikoImeOptions() },
+			exposeTextLayout = true,
+			echoesKeys = true,
+			editorToken = editorToken,
+		)
 }
 
 

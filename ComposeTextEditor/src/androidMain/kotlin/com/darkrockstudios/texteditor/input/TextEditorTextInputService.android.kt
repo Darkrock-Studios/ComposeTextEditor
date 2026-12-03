@@ -35,7 +35,8 @@ internal actual val startsInputQuietly: Boolean = true
  * [TextEditorInputConnection] bound to the session's view.
  */
 actual class TextEditorTextInputService actual constructor(
-	private val state: TextEditorState
+	private val state: TextEditorState,
+	@Suppress("UNUSED_PARAMETER") editorToken: Any,
 ) {
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing = coroutineScope {
 		launch {

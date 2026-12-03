@@ -76,12 +76,13 @@ internal suspend fun TextEditorState.startSkikoInputSession(
 	echoesKeys: Boolean = false,
 	imeResync: SkikoImeResync = SkikoImeResync.None,
 	composingFieldValue: () -> TextFieldValue? = { null },
+	editorToken: Any = this,
 	onRun: CoroutineScope.(ImeOptions) -> Unit = {},
 ): Nothing = coroutineScope {
 	snapshotFlow(imeOptions).collectLatest { options ->
 		coroutineScope {
 			onRun(options)
-			runSkikoInputMethod(session, options, exposeTextLayout, echoesKeys, imeResync, composingFieldValue)
+			runSkikoInputMethod(session, editorToken, options, exposeTextLayout, echoesKeys, imeResync, composingFieldValue)
 		}
 	}
 	throw CancellationException("The keyboard options stopped")
@@ -90,6 +91,7 @@ internal suspend fun TextEditorState.startSkikoInputSession(
 /** One run of the platform's input method with [imeOptions]; see [startSkikoInputSession]. */
 private suspend fun TextEditorState.runSkikoInputMethod(
 	session: PlatformTextInputSession,
+	editorToken: Any,
 	imeOptions: ImeOptions,
 	exposeTextLayout: Boolean,
 	echoesKeys: Boolean,
@@ -102,6 +104,7 @@ private suspend fun TextEditorState.runSkikoInputMethod(
 		exposeTextLayout,
 		echoesKeys,
 		composingFieldValue,
+		editorToken,
 	)
 	when (imeResync) {
 		SkikoImeResync.None -> Unit
@@ -207,6 +210,8 @@ internal sealed interface SkikoImeResync {
  *   the caret for a caret key and typing a tab for Tab, and repeats a held one itself:
  *   UIKit does. Its edits while such a key is held go to [TextEditorState.heldKey]
  *   instead of the document.
+ * @param editorToken The editor this request is for. iOS binds the session only to the text
+ *   input registered under the same token (`CaptureViewForIme`).
  */
 internal class SkikoTextEditorInputMethodRequest(
 	private val editorState: TextEditorState,
@@ -214,17 +219,11 @@ internal class SkikoTextEditorInputMethodRequest(
 	private val exposeTextLayout: Boolean = false,
 	private val echoesKeys: Boolean = false,
 	private val composingFieldValue: () -> TextFieldValue? = { null },
+	override val editorToken: Any = editorState,
 ) : PlatformTextInputMethodRequest {
 
 	/** Live view of the editor as the CharSequence + selection + composition Compose expects. */
 	override val state: ComposeTextEditorState = ImeComposeStateAdapter()
-
-	/**
-	 * iOS binds a session only to the platform text input registered under the same token,
-	 * which the editor registers with its state (`CaptureViewForIme`).
-	 */
-	override val editorToken: Any
-		get() = editorState
 
 	/**
 	 * The editor's value, unless the platform's own field is composing: web mirrors this

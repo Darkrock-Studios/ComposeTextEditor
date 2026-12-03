@@ -8,6 +8,6 @@ import com.darkrockstudios.texteditor.state.TextEditorState
  */
 @Suppress("UNUSED_PARAMETER")
 @Composable
-actual fun CaptureViewForIme(state: TextEditorState) {
+actual fun CaptureViewForIme(state: TextEditorState, editorToken: Any) {
 	// No-op on WASM
 }

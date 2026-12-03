@@ -15,8 +15,9 @@ import com.darkrockstudios.texteditor.state.TextEditorState
  * from. A move of the view within the window (a scrolling parent) reaches the editor's
  * `onGloballyPositioned`, which measures the cover again.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
-actual fun CaptureViewForIme(state: TextEditorState) {
+actual fun CaptureViewForIme(state: TextEditorState, editorToken: Any) {
 	val view = LocalView.current
 
 	DisposableEffect(view, state) {
