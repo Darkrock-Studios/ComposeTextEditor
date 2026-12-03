@@ -41,9 +41,10 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class AppLayoutTest {
 
+	// Light whatever the host's theme: desktop Compose follows it.
 	private fun ComposeUiTest.setApp(size: DpSize) {
 		setContent {
-			Box(modifier = Modifier.size(size).testTag("app")) { App() }
+			Box(modifier = Modifier.size(size).testTag("app")) { App(startDark = false) }
 		}
 	}
 
@@ -147,7 +148,7 @@ class AppLayoutTest {
 	fun `readme screenshot`() = runDesktopComposeUiTest(width = 2400, height = 1500) {
 		setContent {
 			CompositionLocalProvider(LocalDensity provides Density(2f)) {
-				Box(modifier = Modifier.fillMaxSize().testTag("app")) { App() }
+				Box(modifier = Modifier.fillMaxSize().testTag("app")) { App(startDark = false) }
 			}
 		}
 		onNode(hasText("Markdown") and isSelectable()).performClick()

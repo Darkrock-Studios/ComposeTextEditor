@@ -87,6 +87,13 @@ class SkikoInputMethodRequestTest {
 
 	private fun typeViaCommit(s: String) = request.editText { commitText(s, 1) }
 
+	// iOS binds a session only to the text input `CaptureViewForIme` registers under the state.
+	@Test
+	fun `editor token is the state`() {
+		assertTrue(request.editorToken === state)
+		assertTrue(SkikoTextEditorInputMethodRequest(state, ImeOptions.Default).editorToken === state)
+	}
+
 	// --- editText: the desktop and iOS route ---
 
 	@Test

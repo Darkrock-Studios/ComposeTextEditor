@@ -42,11 +42,11 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 /** At this width and above the demo list and the open demo sit side by side. */
 private val WideLayoutMinWidth = 720.dp
 
+/** @param startDark The theme to open in; the system's unless a host pins one. */
 @Composable
 @Preview
-fun App() {
-	val systemDark = isSystemInDarkTheme()
-	var isDark by rememberSaveable { mutableStateOf(systemDark) }
+fun App(startDark: Boolean = isSystemInDarkTheme()) {
+	var isDark by rememberSaveable { mutableStateOf(startDark) }
 
 	SampleTheme(isDark = isDark) {
 		// Null until a demo is picked; the wide layout shows the first one meanwhile.

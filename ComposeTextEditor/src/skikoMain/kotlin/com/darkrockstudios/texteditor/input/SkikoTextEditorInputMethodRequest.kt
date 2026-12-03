@@ -146,6 +146,37 @@ private suspend fun TextEditorState.restartingInputMethod(
 	throw CancellationException("The platform ended the input method")
 }
 
+private fun TextEditorState.attachedCanvasCoordinates(): LayoutCoordinates? {
+	// The coordinates are a plain field. The viewport size and the canvas's position
+	// are snapshot state that change with every resize (a rotation) and move (the
+	// window shifting for a soft keyboard), so reading them lets an observer of the
+	// rectangles follow both.
+	viewportSize
+	canvasPositionInRoot
+	return canvasLayoutCoordinates?.takeIf { it.isAttached }
+}
+
+/** The editor's canvas in root coordinates, unclipped; null until it is laid out and attached. */
+internal fun TextEditorState.canvasBoundsInRoot(): Rect? {
+	val coords = attachedCanvasCoordinates() ?: return null
+	val origin = coords.positionInRoot()
+	val size = coords.size
+	return Rect(
+		left = origin.x,
+		top = origin.y,
+		right = origin.x + size.width,
+		bottom = origin.y + size.height,
+	)
+}
+
+/**
+ * Runs [block] as one batch of platform edits outside a session, with the semantics a
+ * session's [SkikoTextEditingScope] gives them.
+ */
+internal fun TextEditorState.platformEdit(block: TextEditingScope.() -> Unit) {
+	imeBatch { SkikoTextEditingScope(this, KeyboardBackspace(), echoesKeys = false).block() }
+}
+
 /**
  * How a skiko platform makes its input method drop what it assumed about the text when
  * the editor answered a request without the edit the IME expected.
@@ -187,6 +218,13 @@ internal class SkikoTextEditorInputMethodRequest(
 
 	/** Live view of the editor as the CharSequence + selection + composition Compose expects. */
 	override val state: ComposeTextEditorState = ImeComposeStateAdapter()
+
+	/**
+	 * iOS binds a session only to the platform text input registered under the same token,
+	 * which the editor registers with its state (`CaptureViewForIme`).
+	 */
+	override val editorToken: Any
+		get() = editorState
 
 	/**
 	 * The editor's value, unless the platform's own field is composing: web mirrors this
@@ -240,15 +278,15 @@ internal class SkikoTextEditorInputMethodRequest(
 		// caret is measured here. Observers re-run on a caret move only, as the platforms'
 		// geometry tracking expects; a scroll alone does not move the rectangle.
 		editorState.cursorPosition
-		attachedCoordinates()?.let {
+		editorState.attachedCanvasCoordinates()?.let {
 			Snapshot.withoutReadObservation { editorState.imeCaretInRoot() }
 				?.let { caret -> Rect(left = caret.x, top = caret.top, right = caret.x, bottom = caret.bottom) }
 		}
 	}
 
-	override val textFieldRectInRoot: () -> Rect? = { editorBoundsInRoot() }
+	override val textFieldRectInRoot: () -> Rect? = { editorState.canvasBoundsInRoot() }
 
-	override val textClippingRectInRoot: () -> Rect? = { editorBoundsInRoot() }
+	override val textClippingRectInRoot: () -> Rect? = { editorState.canvasBoundsInRoot() }
 
 	/**
 	 * Where [textLayoutResult]'s origin sits, in root coordinates: the canvas origin less
@@ -257,7 +295,7 @@ internal class SkikoTextEditorInputMethodRequest(
 	 * input the editor runs on reads it only to know the geometry changed.
 	 */
 	override val unclippedTextOffsetInRoot: () -> Offset? = {
-		attachedCoordinates()?.let { coords ->
+		editorState.attachedCanvasCoordinates()?.let { coords ->
 			val origin = coords.positionInRoot()
 			Offset(origin.x - editorState.scrollX, origin.y - editorState.scrollState.value + editorState.firstRowTop())
 		}
@@ -268,28 +306,6 @@ internal class SkikoTextEditorInputMethodRequest(
 	/** One block is one batch: its later commands address the text as the platform holds it. */
 	override val editText: (TextEditingScope.() -> Unit) -> Unit = { block ->
 		editorState.imeBatch { SkikoTextEditingScope(editorState, keyboardBackspace, echoesKeys).block() }
-	}
-
-	private fun attachedCoordinates(): LayoutCoordinates? {
-		// The coordinates are a plain field. The viewport size and the canvas's position
-		// are snapshot state that change with every resize (a rotation) and move (the
-		// window shifting for a soft keyboard), so reading them lets an observer of the
-		// rectangles follow both.
-		editorState.viewportSize
-		editorState.canvasPositionInRoot
-		return editorState.canvasLayoutCoordinates?.takeIf { it.isAttached }
-	}
-
-	private fun editorBoundsInRoot(): Rect? {
-		val coords = attachedCoordinates() ?: return null
-		val origin = coords.positionInRoot()
-		val size = coords.size
-		return Rect(
-			left = origin.x,
-			top = origin.y,
-			right = origin.x + size.width,
-			bottom = origin.y + size.height,
-		)
 	}
 
 	/**

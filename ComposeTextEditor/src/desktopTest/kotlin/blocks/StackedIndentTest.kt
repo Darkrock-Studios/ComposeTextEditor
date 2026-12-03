@@ -2,7 +2,6 @@ package blocks
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -11,12 +10,13 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.Test
 import utils.setBlockLines
 import kotlin.test.assertEquals
+import utils.standaloneFontFamilyResolver
 
 /** A line stacking blocks is indented by all of them, not by the innermost alone. */
 class StackedIndentTest {
 
 	private fun textLeft(blockLines: String, line: Int): Float {
-		val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
+		val measurer = TextMeasurer(standaloneFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr)
 		val state = TextEditorState(scope = TestScope(), measurer = measurer).apply {
 			onViewportSizeChange(Size(400f, 300f))
 			setBlockLines(blockLines)

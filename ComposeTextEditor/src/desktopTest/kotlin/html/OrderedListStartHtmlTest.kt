@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -23,6 +22,7 @@ import utils.InMemoryClipboard
 import utils.setBlockLines
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import utils.standaloneFontFamilyResolver
 
 /** `<ol start>`: read onto the list's first item, numbered from, and written back. */
 class OrderedListStartHtmlTest {
@@ -30,7 +30,7 @@ class OrderedListStartHtmlTest {
 	private fun TestScope.extension(): HtmlExtension {
 		val state = TextEditorState(
 			scope = this,
-			measurer = TextMeasurer(createFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr),
+			measurer = TextMeasurer(standaloneFontFamilyResolver(), Density(1f, 1f), LayoutDirection.Ltr),
 		)
 		state.onViewportSizeChange(Size(800f, 800f))
 		return HtmlExtension(state)

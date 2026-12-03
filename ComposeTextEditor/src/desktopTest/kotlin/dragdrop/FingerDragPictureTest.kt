@@ -16,7 +16,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
@@ -31,6 +30,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import utils.standaloneFontFamilyResolver
 
 /**
  * A drag a finger starts shows the start of the dragged text, as `TextView`'s drag shadow
@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 class FingerDragPictureTest {
 
 	private val density = Density(2f)
-	private val measurer = TextMeasurer(createFontFamilyResolver(), density, LayoutDirection.Ltr)
+	private val measurer = TextMeasurer(standaloneFontFamilyResolver(), density, LayoutDirection.Ltr)
 
 	private class RecordingScope : DragAndDropStartTransferScope {
 		var size: Size? = null

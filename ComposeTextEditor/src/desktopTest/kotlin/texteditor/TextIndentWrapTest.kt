@@ -8,7 +8,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -18,6 +17,7 @@ import kotlinx.coroutines.test.TestScope
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import utils.standaloneFontFamilyResolver
 
 /**
  * Regression test for TextIndent-induced wrap jitter.
@@ -33,7 +33,7 @@ class TextIndentWrapTest {
 	private val testScope = TestScope()
 
 	private fun realTextMeasurer(): TextMeasurer = TextMeasurer(
-		defaultFontFamilyResolver = createFontFamilyResolver(),
+		defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 		defaultDensity = Density(1f, 1f),
 		defaultLayoutDirection = LayoutDirection.Ltr,
 	)

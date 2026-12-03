@@ -1,5 +1,7 @@
 package utils
 
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.registerSkikoComposeImplementation
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -29,8 +31,18 @@ val TestFontFamily: FontFamily by lazy {
 /** This style in [TestFontFamily], unless it already names a font family. */
 fun TextStyle.withTestFont(): TextStyle = if (fontFamily == null) copy(fontFamily = TestFontFamily) else this
 
+/**
+ * A font resolver for measuring outside any Compose scene. Compose registers its skiko text
+ * backend when a scene starts, so a test that measures before one has must register it.
+ */
+@OptIn(InternalComposeUiApi::class)
+fun standaloneFontFamilyResolver(): FontFamily.Resolver {
+	registerSkikoComposeImplementation()
+	return createFontFamilyResolver()
+}
+
 /** One font resolver for measuring outside a composition, so the test font is loaded once. */
-val testFontFamilyResolver: FontFamily.Resolver by lazy { createFontFamilyResolver() }
+val testFontFamilyResolver: FontFamily.Resolver by lazy { standaloneFontFamilyResolver() }
 
 /**
  * The advance of one unwrapped left-to-right line of [text] in [style] at [density], trailing

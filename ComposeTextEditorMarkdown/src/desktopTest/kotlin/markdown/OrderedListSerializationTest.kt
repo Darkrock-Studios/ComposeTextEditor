@@ -3,7 +3,6 @@ package markdown
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -21,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import utils.standaloneFontFamilyResolver
 
 class OrderedListSerializationTest {
 
@@ -37,7 +37,7 @@ class OrderedListSerializationTest {
 	}
 
 	private fun realTextMeasurer(): TextMeasurer = TextMeasurer(
-		defaultFontFamilyResolver = createFontFamilyResolver(),
+		defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 		defaultDensity = Density(1f, 1f),
 		defaultLayoutDirection = LayoutDirection.Ltr,
 	)

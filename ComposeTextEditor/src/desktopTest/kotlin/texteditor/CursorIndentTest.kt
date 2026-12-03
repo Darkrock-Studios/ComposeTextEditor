@@ -3,7 +3,6 @@ package texteditor
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -15,6 +14,7 @@ import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.coroutines.test.TestScope
 import org.junit.Test
 import kotlin.test.assertEquals
+import utils.standaloneFontFamilyResolver
 
 /**
  * Verifies that the cursor on an empty line sits at the effective first-line
@@ -27,7 +27,7 @@ class CursorIndentTest {
 	private val density = Density(1f, 1f)
 
 	private fun realTextMeasurer(): TextMeasurer = TextMeasurer(
-		defaultFontFamilyResolver = createFontFamilyResolver(),
+		defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 		defaultDensity = density,
 		defaultLayoutDirection = LayoutDirection.Ltr,
 	)

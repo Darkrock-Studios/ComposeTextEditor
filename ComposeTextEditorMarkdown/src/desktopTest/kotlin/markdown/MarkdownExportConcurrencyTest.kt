@@ -2,7 +2,6 @@ package markdown
 
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.darkrockstudios.texteditor.CharLineOffset
@@ -18,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.TestScope
+import utils.standaloneFontFamilyResolver
 
 /**
  * Downstream consumers export on a debounce from a background dispatcher while the
@@ -38,7 +38,7 @@ class MarkdownExportConcurrencyTest {
 			// the document, and a mock would record hundreds of thousands of measure
 			// invocations and exhaust the test heap.
 			measurer = TextMeasurer(
-				defaultFontFamilyResolver = createFontFamilyResolver(),
+				defaultFontFamilyResolver = standaloneFontFamilyResolver(),
 				defaultDensity = Density(1f),
 				defaultLayoutDirection = LayoutDirection.Ltr,
 			),
