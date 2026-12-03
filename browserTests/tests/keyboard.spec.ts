@@ -32,7 +32,7 @@ const firstFocus = (page: Page) =>
 test('the editor field asks for sentence capitals by its first focus', async ({ page }) => {
 	await recordFirstFocus(page);
 	await openBlankEditor(page);
-	expect(await firstFocus(page)).toEqual([{ tag: 'TEXTAREA', autocapitalize: 'sentences' }]);
+	expect(await firstFocus(page)).toEqual([{ tag: 'DIV', autocapitalize: 'sentences' }]);
 });
 
 test('a text field focused from the editor keeps its own capitalisation', async ({ page }) => {
@@ -41,9 +41,9 @@ test('a text field focused from the editor keeps its own capitalisation', async 
 	await clickThroughCanvas(page, editorNode(page), { x: 20, y: 20 });
 	await expect(inputField(page)).toBeFocused();
 	await page.keyboard.press('ControlOrMeta+f');
-	await expect(page.locator('input.compose-backing-field')).toBeFocused();
+	await expect(page.locator('span.compose-backing-field')).toBeFocused();
 	expect(await firstFocus(page)).toEqual([
-		{ tag: 'TEXTAREA', autocapitalize: 'sentences' },
-		{ tag: 'INPUT', autocapitalize: 'off' },
+		{ tag: 'DIV', autocapitalize: 'sentences' },
+		{ tag: 'SPAN', autocapitalize: 'off' },
 	]);
 });

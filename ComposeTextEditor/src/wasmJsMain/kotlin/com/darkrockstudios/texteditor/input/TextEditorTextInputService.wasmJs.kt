@@ -14,21 +14,21 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.js.ExperimentalWasmJsInterop
 
 /**
- * Web: the shared skiko session. Compose creates a hidden `<textarea>` for the request
- * and focuses it, which is what raises the soft keyboard on mobile browsers, and turns
+ * Web: the shared skiko session. Compose creates a hidden contenteditable field for the
+ * request and focuses it, which is what raises the soft keyboard on mobile browsers, and turns
  * its `beforeinput` and composition events into `EditCommand`s for the request's
- * `onEditCommand`. Key events the textarea does not turn into text (arrows, Backspace,
+ * `onEditCommand`. Key events the field does not turn into text (arrows, Backspace,
  * Enter, chords) are forwarded to Compose's key dispatch and reach the key handler.
  *
  * While the session is live the editor holds Compose focus, so typing belongs in the
- * textarea. A mouse press on the canvas (a right-click, a toolbar button that takes no
+ * field. A mouse press on the canvas (a right-click, a toolbar button that takes no
  * focus, a context menu item) moves DOM focus to the canvas, whose key events cannot tell
  * some typed characters from named keys (see `isCharacterInputCandidate`), so the session
- * hands DOM focus straight back. The textarea is also the one platform copy of the text
+ * hands DOM focus straight back. The field is also the one platform copy of the text
  * that can go stale without the editor's value changing, so an IME resync rewrites it.
  *
  * The options come from the editor's `keyboardSettings`. Compose maps them to the
- * textarea's input mode and Enter key hint but ignores the capitalisation; see
+ * field's input mode and Enter key hint but ignores the capitalisation; see
  * [presetAutocapitalize].
  */
 actual class TextEditorTextInputService actual constructor(
@@ -38,12 +38,12 @@ actual class TextEditorTextInputService actual constructor(
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing {
 		val field = BackingField()
 		// A change of keyboard settings starts the input method again, and Compose
-		// replaces its textarea, so each run adopts the new one.
+		// replaces its field, so each run adopts the new one.
 		state.startSkikoInputSession(
 			session,
 			{ state.skikoImeOptions() },
 			imeResync = SkikoImeResync.Rewrite(field::rewrite),
-			composingFieldValue = field::composingValue,
+			fieldValue = field::mirror,
 			editorToken = editorToken,
 			onRun = { options ->
 				val autocapitalize = options.capitalization.autocapitalize
@@ -61,10 +61,10 @@ actual class TextEditorTextInputService actual constructor(
 	}
 }
 
-/** The class Compose's `DomInputStrategy` gives the backing textarea. */
+/** The class Compose's `DomInputStrategy` gives the backing field. */
 private const val BACKING_FIELD = ".compose-backing-field"
 
-/** Compose's hidden textarea for one session, found through the viewport's shadow root that holds it. */
+/** Compose's hidden field for one session, found through the viewport's shadow root that holds it. */
 private class BackingField {
 	private var root: JsAny? = null
 
@@ -115,25 +115,38 @@ private class BackingField {
 	}
 
 	/**
+	 * What the field should hold for the editor's [value]. While the browser composes in
+	 * the field, the field's own value: it runs ahead of the editor, and the editor's would
+	 * rewrite it under the composition. Otherwise the editor's, with a line break after a
+	 * trailing one: a caret past a final line break has no line to sit on, so Chrome puts
+	 * it before the break and the next insert lands on the line above. The extra break is
+	 * past every offset of the editor's text.
+	 */
+	fun mirror(value: TextFieldValue): TextFieldValue =
+		composingValue() ?: if (value.text.endsWith('\n')) value.copy(text = value.text + "\n") else value
+
+	/**
 	 * What the field holds while the browser composes in it, which runs ahead of the
 	 * editor: each composition update edits the field at once, and reaches the editor on
 	 * the next frame. Null outside a composition.
 	 */
-	fun composingValue(): TextFieldValue? {
+	private fun composingValue(): TextFieldValue? {
 		val tracking = composition ?: return null
 		if (!isComposing(tracking)) return null
-		val start = fieldSelectionStart(tracking)
-		val end = fieldSelectionEnd(tracking)
-		val selection = if (fieldSelectionBackward(tracking)) TextRange(end, start) else TextRange(start, end)
+		val field = fieldSelection(tracking)
+		val start = selectionStart(field)
+		val end = selectionEnd(field)
+		val selection = if (selectionBackward(field)) TextRange(end, start) else TextRange(start, end)
 		return TextFieldValue(fieldText(tracking), selection)
 	}
 
 	/**
-	 * Compose leaves a key's default action to the textarea and mirrors the editor back
+	 * Compose leaves a key's default action to the field and mirrors the editor back
 	 * only when the editor's value changes, so a key the editor answered without an edit
-	 * (Enter leaving a list) leaves the browser's own edit in the textarea, where the next
-	 * ranged `beforeinput` would read its offsets. A resync follows a commit or a key the
-	 * browser does not send mid-composition, so no composition is open to disturb.
+	 * (Backspace that only removes a list marker) leaves the browser's own edit in the
+	 * field, where the next ranged `beforeinput` would read its offsets. A resync follows
+	 * a commit or a key the browser does not send mid-composition, so no composition is
+	 * open to disturb.
 	 */
 	fun rewrite(value: TextFieldValue) {
 		val root = findRoot() ?: return
@@ -279,13 +292,41 @@ private fun stopTrackingComposition(handle: JsAny): Unit = js(
 
 private fun isComposing(handle: JsAny): Boolean = js("handle.composing && handle.field.isConnected")
 
-private fun fieldText(handle: JsAny): String = js("handle.field.value")
+private fun fieldText(handle: JsAny): String = js("handle.field.textContent ?? ''")
 
-private fun fieldSelectionStart(handle: JsAny): Int = js("handle.field.selectionStart")
+/**
+ * The field's selection as offsets into its text, `{ start, end, backward }`. The field
+ * is one text node, but a select-all can report the field itself as the container, with
+ * child offsets; those are summed as Compose's `DomInputStrategy` does. Read through the
+ * viewport's shadow root, which the document's own selection does not reach into.
+ */
+private fun fieldSelection(handle: JsAny): JsAny = js(
+	"""{
+	const field = handle.field;
+	const root = field.getRootNode();
+	const selection = (root && root.getSelection) ? root.getSelection() : window.getSelection();
+	if (!selection || selection.rangeCount === 0) return { start: 0, end: 0, backward: false };
+	const offset = (container, at) => {
+		if (container.nodeType === 3) return at;
+		let chars = 0;
+		const count = Math.min(at, container.childNodes.length);
+		for (let i = 0; i < count; i++) chars += (container.childNodes[i].textContent || '').length;
+		return chars;
+	};
+	const range = selection.getRangeAt(0);
+	return {
+		start: offset(range.startContainer, range.startOffset),
+		end: offset(range.endContainer, range.endOffset),
+		backward: selection.direction === 'backward',
+	};
+}"""
+)
 
-private fun fieldSelectionEnd(handle: JsAny): Int = js("handle.field.selectionEnd")
+private fun selectionStart(selection: JsAny): Int = js("selection.start")
 
-private fun fieldSelectionBackward(handle: JsAny): Boolean = js("handle.field.selectionDirection === 'backward'")
+private fun selectionEnd(selection: JsAny): Int = js("selection.end")
+
+private fun selectionBackward(selection: JsAny): Boolean = js("selection.backward")
 
 /** The `autocapitalize` value for a capitalisation; the browser's default, sentences, when unspecified. */
 private val KeyboardCapitalization.autocapitalize: String
@@ -353,11 +394,23 @@ private fun rewriteBackingField(
 	"""{
 	const field = root.querySelector(selector);
 	if (!field) return;
-	if (field.value !== text) field.value = text;
-	field.setSelectionRange(start, end, backward ? 'backward' : 'forward');
+	// One text node, as Compose keeps it: its offsets are the text's.
+	if (field.textContent !== text) field.textContent = text;
+	// Only a focused field's selection is the document's to move.
+	if (root.activeElement !== field) return;
+	const selection = window.getSelection();
+	if (!selection) return;
+	const node = field.firstChild;
+	if (!node) {
+		selection.setBaseAndExtent(field, 0, field, 0);
+	} else if (backward) {
+		selection.setBaseAndExtent(node, end, node, start);
+	} else {
+		selection.setBaseAndExtent(node, start, node, end);
+	}
 }"""
 )
 
-// Starting a session focuses the backing text area, which raises a phone's keyboard, and
-// hiding it blurs the text area and ends the typing it is there for.
+// Starting a session focuses the backing field, which raises a phone's keyboard, and
+// hiding it blurs the field and ends the typing it is there for.
 internal actual val startsInputQuietly: Boolean = false

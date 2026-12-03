@@ -18,7 +18,7 @@ import androidx.compose.ui.input.key.KeyEvent
  * - **iOS**: text input arrives via the IME's `commitText`; the rare key
  *   events that surface use `Unknown` for typed characters.
  * - **WASM**: accepts [KeyEventType.KeyDown], less two shapes the input
- *   session's textarea forwards that must not insert: named keys, whose Compose
+ *   session's field forwards that must not insert: named keys, whose Compose
  *   event carries the key code as its code point, and Ctrl chords (AltGr on
  *   Windows browsers). See the wasm actual. It does not emit an `Unknown`-type
  *   event.

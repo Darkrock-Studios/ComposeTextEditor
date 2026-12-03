@@ -75,14 +75,14 @@ internal suspend fun TextEditorState.startSkikoInputSession(
 	exposeTextLayout: Boolean = false,
 	echoesKeys: Boolean = false,
 	imeResync: SkikoImeResync = SkikoImeResync.None,
-	composingFieldValue: () -> TextFieldValue? = { null },
+	fieldValue: (TextFieldValue) -> TextFieldValue = { it },
 	editorToken: Any = this,
 	onRun: CoroutineScope.(ImeOptions) -> Unit = {},
 ): Nothing = coroutineScope {
 	snapshotFlow(imeOptions).collectLatest { options ->
 		coroutineScope {
 			onRun(options)
-			runSkikoInputMethod(session, editorToken, options, exposeTextLayout, echoesKeys, imeResync, composingFieldValue)
+			runSkikoInputMethod(session, editorToken, options, exposeTextLayout, echoesKeys, imeResync, fieldValue)
 		}
 	}
 	throw CancellationException("The keyboard options stopped")
@@ -96,19 +96,19 @@ private suspend fun TextEditorState.runSkikoInputMethod(
 	exposeTextLayout: Boolean,
 	echoesKeys: Boolean,
 	imeResync: SkikoImeResync,
-	composingFieldValue: () -> TextFieldValue?,
+	fieldValue: (TextFieldValue) -> TextFieldValue,
 ): Nothing = coroutineScope {
 	val request = SkikoTextEditorInputMethodRequest(
 		this@runSkikoInputMethod,
 		imeOptions,
 		exposeTextLayout,
 		echoesKeys,
-		composingFieldValue,
+		fieldValue,
 		editorToken,
 	)
 	when (imeResync) {
 		SkikoImeResync.None -> Unit
-		is SkikoImeResync.Rewrite -> launch { onImeResync { imeResync.rewrite(request.editorValue()) } }
+		is SkikoImeResync.Rewrite -> launch { onImeResync { imeResync.rewrite(request.value()) } }
 		SkikoImeResync.RestartInput -> return@coroutineScope restartingInputMethod(session, request)
 	}
 	session.startInputMethod(request)
@@ -210,6 +210,8 @@ internal sealed interface SkikoImeResync {
  *   the caret for a caret key and typing a tab for Tab, and repeats a held one itself:
  *   UIKit does. Its edits while such a key is held go to [TextEditorState.heldKey]
  *   instead of the document.
+ * @param fieldValue What the platform's own field should hold for the editor's value; web
+ *   mirrors [value] into its field.
  * @param editorToken The editor this request is for. iOS binds the session only to the text
  *   input registered under the same token (`CaptureViewForIme`).
  */
@@ -218,24 +220,15 @@ internal class SkikoTextEditorInputMethodRequest(
 	override val imeOptions: ImeOptions,
 	private val exposeTextLayout: Boolean = false,
 	private val echoesKeys: Boolean = false,
-	private val composingFieldValue: () -> TextFieldValue? = { null },
+	private val fieldValue: (TextFieldValue) -> TextFieldValue = { it },
 	override val editorToken: Any = editorState,
 ) : PlatformTextInputMethodRequest {
 
 	/** Live view of the editor as the CharSequence + selection + composition Compose expects. */
 	override val state: ComposeTextEditorState = ImeComposeStateAdapter()
 
-	/**
-	 * The editor's value, unless the platform's own field is composing: web mirrors this
-	 * into its textarea a task after the edit it follows, while the browser updates the
-	 * textarea with each composition step as it comes, so the editor's value can be a
-	 * step behind and would rewrite the textarea under the composition, which Chrome then
-	 * drops and starts again. The field's own value makes that mirror a no-op.
-	 */
-	override val value: () -> TextFieldValue = {
-		val editor = editorValue()
-		composingFieldValue() ?: editor
-	}
+	/** What the platform's own field should hold: [fieldValue] of the editor's value. Web mirrors it. */
+	override val value: () -> TextFieldValue = { fieldValue(editorValue()) }
 
 	/** The editor's text and selection, read so that an observer re-runs on an edit. */
 	internal fun editorValue(): TextFieldValue {

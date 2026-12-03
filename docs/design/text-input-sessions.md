@@ -41,7 +41,7 @@ desktop), starts a session with a request to hide the keyboard queued behind it,
 which Android's input service coalesces with the session's own request to show,
 so the keyboard never rises; a tap then shows it in that session. iOS and the web
 wait for a tap, since their keyboard follows the session's first responder or
-focused text area. Rebinding the editor to a
+focused field. Rebinding the editor to a
 different state restarts a live session, since a session is bound to its
 state.
 
@@ -53,7 +53,7 @@ What `startInput` actually does is the per-platform fork:
   `PlatformTextInputMethodRequest` shared by the three
   (`SkikoTextEditorInputMethodRequest` in `skikoMain`), which adapts the
   editor state and routes every edit into `ImeEditLogic`. Each platform file
-  contributes its `ImeOptions`; web also keeps DOM focus on its textarea
+  contributes its `ImeOptions`; web also keeps DOM focus on its field
   (below).
 
 ## The contract has two directions
@@ -408,11 +408,11 @@ A resync request (`requestImeResync`) reaches the skiko
 platforms through the same session: it watches the generation and hands each
 advance to the platform's `SkikoImeResync`. What a platform needs differs.
 Desktop's AWT input method asks the request for text as it needs it and keeps
-no copy, so desktop does nothing. Web keeps a real copy in its textarea,
+no copy, so desktop does nothing. Web keeps a real copy in its field,
 and Compose lets a key's default action edit that copy while mirroring the
 editor back only when the editor's value changes, so a key the editor answered
-without that edit (Enter leaving a list) leaves the browser's own line break
-there; web rewrites the textarea from the request's value. iOS does nothing:
+without that edit (Backspace that only removes a list marker) leaves the
+browser's own edit there; web rewrites the field from the request's value. iOS does nothing:
 Compose's iOS connection tells UIKit nothing about a change made during the
 keyboard's own edit, but UIKit reads the text live through `UITextInput`
 rather than from a copy, so the keyboard's autocorrect and capitalisation
@@ -428,7 +428,7 @@ rectangle until the caret moves.
 ## WASM
 
 Web starts the same shared request. Compose's web session (`WebTextInputSession`
-over `WebTextInputService`) creates a hidden `<textarea>` next to the canvas,
+over `WebTextInputService`) creates a hidden contenteditable field next to the canvas,
 focuses it (which is what raises the soft keyboard on a phone), mirrors the
 request's `value()` into it after every edit, and positions it at the caret
 rectangle so the browser's IME candidate window and the phone's keyboard land
@@ -446,37 +446,37 @@ What the browser delivers, and when (`DomInputStrategy` and
   `deleteContentBackward` over a range plus an insert, delivered as a
   `SetSelectionCommand` and a commit, which is why the shared request applies
   a batch in order.
-- `keydown` on the textarea is forwarded to Compose's key dispatch only when
+- `keydown` on the field is forwarded to Compose's key dispatch only when
   the key carries no character (`isTypedEvent` is false: arrows, Backspace,
   Enter, Tab, Ctrl and Meta chords). Those reach the key handler like any
-  other key event. A typed character's `keydown` is dropped by the textarea,
+  other key event. A typed character's `keydown` is dropped by the field,
   never forwarded.
 - Events are batched and replayed on the next animation frame, in timestamp
   order, so a Backspace `keydown` that Compose consumed suppresses the
-  textarea's own `deleteContentBackward`.
-- Only the Backspace key does: on macOS the textarea is a Cocoa text view
+  field's own `deleteContentBackward`.
+- Only the Backspace key does: on macOS the field is a Cocoa text view
   with the Emacs-style Ctrl bindings, so Ctrl+H's own `deleteContentBackward`
   became a second backspace. The session prevents the default of a Ctrl
   chord's `keydown` there (not inside a composition, nor with Cmd or Option),
   leaving the chord to the editor's bindings.
 
 Which path owns plain typing therefore follows DOM focus, and the browser gives
-a keystroke to one element only. With the textarea focused, typing is
+a keystroke to one element only. With the field focused, typing is
 `commitText` and the character-input predicate never sees it. A mouse press on
 the canvas moves DOM focus there even when Compose focus stays on the editor: a
 right-click (which skips `requestInput`, so a menu is not covered by a phone
 keyboard), a toolbar button that takes no focus, a context menu item. Canvas key
 events cannot tell some typed characters from named keys, so while its session
 is live the web input service listens for `focusin` on the viewport's shadow
-root and hands DOM focus from the canvas straight back to the textarea. The
+root and hands DOM focus from the canvas straight back to the field. The
 listener sits on the shadow root because a focus move inside a shadow tree is
 not reported outside it, and it is removed as the session is cancelled. The
-textarea prevents a Tab's default itself and leaves the key to Compose's focus
+field prevents a Tab's default itself and leaves the key to Compose's focus
 system; when that moves focus off the editor the session ends and Compose
-removes the focused textarea, which would drop DOM focus to the page body, so a
+removes the focused field, which would drop DOM focus to the page body, so a
 task later the session puts it back on the canvas, unless the last press was
 outside the viewport or something else has taken focus. A touch is left alone:
-a tap Compose did not consume blurs the textarea to hide the soft keyboard, and
+a tap Compose did not consume blurs the field to hide the soft keyboard, and
 refocusing would raise it again.
 
 The canvas keeps DOM focus only while the editor has no session (a focused
@@ -484,20 +484,20 @@ editor disabled and enabled again waits for a tap on the web) or after such a to
 and a keystroke then
 arrives as a canvas `keydown` carrying the character, which the predicate
 (`KeyDown`) accepts. The same keystroke cannot reach both elements, but two
-shapes the textarea forwards would insert on their own and the predicate
+shapes the field forwards would insert on their own and the predicate
 refuses them: a named key (F2, Insert, a dead key), whose Compose event
 carries the key code as its code point and would type a letter, and a Ctrl
-chord, because Windows browsers report AltGr as Ctrl+Alt and the textarea
+chord, because Windows browsers report AltGr as Ctrl+Alt and the field
 commits that character itself. Ctrl is never a typing modifier in a browser,
 so refusing it loses nothing. The predicate has no view of the DOM event, so
 ';' and '=' (whose codes equal their characters, and a German dead key sits
 on '=') are refused too, which costs only the no-session canvas path.
 
-A browser answers Ctrl/Cmd+C, X and V in the textarea with a `copy`, `cut` or
+A browser answers Ctrl/Cmd+C, X and V in the field with a `copy`, `cut` or
 `paste` event while the key is down; Compose forwards the key to the editor's
 bindings a frame later. `ClipboardEventsEffect` (in `clipboard/`) uses the event
 to move the data, since only then may the page use the clipboard without a
-permission prompt, and prevents the textarea's own plain-text copy or paste; the
+permission prompt, and prevents the field's own plain-text copy or paste; the
 Copy, Cut and Paste actions the key then runs do the editing and take the data
 from there rather than from `navigator.clipboard`. Without a session (a disabled
 or read-only editor, a `RichTextView`), or after a touch leaves it there, the
@@ -517,12 +517,24 @@ browsers follow from the session existing; both need a manual pass in real
 browsers.
 
 That mirror writes a task after the frame that applied the edit, while the
-browser edits the textarea with each composition update as it arrives, so the
-editor's value can be a step behind the textarea, and writing it there mid
+browser edits the field with each composition update as it arrives, so the
+editor's value can be a step behind the field, and writing it there mid
 composition makes Chrome drop the composition and start another. While the
-textarea composes (the session follows its `compositionstart` and
-`compositionend`), `value()` reports the textarea's own text and selection, so
-the mirror writes nothing; a resync still writes the editor's value.
+field composes (the session follows its `compositionstart` and
+`compositionend`), `value()` reports the field's own text and selection, so
+the mirror writes nothing.
+
+The field is one text node, and Compose places each edit at the range the
+browser reports for it (`getTargetRanges`), so the field's own caret decides
+where typing lands. A caret after a final line break has no line to sit on,
+and Chrome moves it before the break, so the next character would land on the
+line above; `value()` ends with one more line break when the editor's text
+ends with one, past every offset the editor's text uses. A resync writes
+`value()` too. The mirror drops a selection's direction, and a key the browser
+applies to the field itself (an arrow, Shift+Arrow) moves the field's own
+selection until the next frame's mirror, so a key within that frame works
+from a stale field. No person types that fast; the browser tests wait for the
+field's selection instead (`awaitFieldSelection`).
 
 ## Rules for new code
 

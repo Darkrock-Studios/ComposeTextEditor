@@ -14,17 +14,17 @@ import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlin.js.ExperimentalWasmJsInterop
 
 /**
- * A browser answers Ctrl/Cmd+C, X and V in the backing text area with a `copy`,
+ * A browser answers Ctrl/Cmd+C, X and V in the backing field with a `copy`,
  * `cut` or `paste` event while the key is still down, and Compose hands the key to
  * the editor a frame later, where the key bindings run Copy, Cut or Paste. The event
  * is the one moment the page may read and write the clipboard with no permission
  * prompt, so it moves the data and the actions do the editing: copy and cut write
  * the selection's `text/html` and `text/plain` into the event, and paste keeps the
  * event's for the Paste action to take ([ClipboardHelper] reads it instead of
- * `navigator.clipboard`). The text area's own copy or paste of its plain mirror is
+ * `navigator.clipboard`). The field's own copy or paste of its plain mirror is
  * prevented.
  *
- * Without a text area to type into (a disabled or read-only editor, or a selectable
+ * Without a field to type into (a disabled or read-only editor, or a selectable
  * `RichTextView`, has no input session, and a touch can leave the canvas focused) the key
  * lands on the canvas, where Compose takes it before the browser fires a `copy` or `cut`
  * event, so a copy chord there asks the browser for one with `execCommand('copy')` first,

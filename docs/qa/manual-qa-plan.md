@@ -248,7 +248,7 @@ In Chrome, Firefox and Safari, against the built demo:
 2. Copy a bulleted list with a link from a web page and Ctrl/Cmd+V into the
    Markdown demo. **Expect:** a bulleted list and a working link.
 3. Ctrl/Cmd+X a styled word, then Ctrl/Cmd+V it elsewhere. **Expect:** it moves with
-   its style, and the page's hidden text area never inserts a second copy.
+   its style, and the page's hidden field never inserts a second copy.
 4. Right-click, Paste. **Expect:** the browser asks for clipboard permission (Firefox
    shows a Paste button); allowed, the markup pastes; denied, nothing changes and
    the console shows a `ComposeTextEditor: could not read ... the clipboard` warning.

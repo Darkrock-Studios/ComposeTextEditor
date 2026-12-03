@@ -13,7 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
  * Android, iOS and the web honour every field, and a change reaches a keyboard already
  * up: Android updates its input, and iOS and the web start theirs again, which on iOS
  * also raises a keyboard the user had dismissed. The web ignores [autoCorrect], which
- * its text area cannot ask for.
+ * its field cannot ask for.
  *
  * An editor with [EditorLineLimits.SingleLine][com.darkrockstudios.texteditor.EditorLineLimits.SingleLine]
  * asks for single-line text, as a single-line `BasicTextField` does: its default action

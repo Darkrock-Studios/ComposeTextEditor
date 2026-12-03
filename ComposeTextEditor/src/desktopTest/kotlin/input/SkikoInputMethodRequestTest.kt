@@ -469,7 +469,7 @@ class SkikoInputMethodRequestTest {
 
 	/**
 	 * Platforms read the caret rectangle the moment the caret moves (an IME placing its
-	 * candidate window after a composing update, web moving its textarea), before the
+	 * candidate window after a composing update, web moving its field), before the
 	 * next frame draws the caret.
 	 */
 	@Test
@@ -574,9 +574,9 @@ class SkikoInputMethodRequestTest {
 	}
 
 	/**
-	 * The web session mirrors `value()` into its textarea a task after the edit it follows,
-	 * while the browser edits the textarea as each composition update arrives. A mirror of
-	 * the editor taken before the latest update would rewrite the textarea under the
+	 * The web session mirrors `value()` into its field a task after the edit it follows,
+	 * while the browser edits the field as each composition update arrives. A mirror of
+	 * the editor taken before the latest update would rewrite the field under the
 	 * browser's composition, which Chrome then drops and starts again. While the field
 	 * composes, the request reports the field's own value, so the mirror writes nothing.
 	 */
@@ -593,7 +593,7 @@ class SkikoInputMethodRequestTest {
 			}
 		}
 		val sessionJob = launch {
-			state.startSkikoInputSession(session, { ImeOptions.Default }, composingFieldValue = { field.takeIf { fieldComposing } })
+			state.startSkikoInputSession(session, { ImeOptions.Default }, fieldValue = { editor -> field.takeIf { fieldComposing } ?: editor })
 		}
 		val request = captured.await()
 		val mirrored = mutableListOf<TextFieldValue>()

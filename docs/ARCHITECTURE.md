@@ -278,7 +278,7 @@ translation paths:
   own and register actions for their own chords to bind.
 - **Typed characters.** Printable typing that arrives as raw key events
   (desktop `KEY_TYPED`, hardware keyboards on Android, a browser keydown on
-  wasm while the canvas rather than the input session's textarea holds DOM
+  wasm while the canvas rather than the input session's field holds DOM
   focus) inserts through the same handler, gated by a per-platform predicate
   for "this event is a typed character", because every platform signals that
   differently and guessing wrong either drops or double-inserts keystrokes.
