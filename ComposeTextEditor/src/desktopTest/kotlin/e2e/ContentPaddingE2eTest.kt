@@ -79,6 +79,34 @@ class ContentPaddingE2eTest {
 	}
 
 	@Test
+	fun `page down from the bottom row to the document end scrolls the bottom padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		state.scrollState.scrollTo(state.scrollState.maxValue - 150)
+		test.waitForIdle()
+		clickAt(Offset(50f, state.viewportSize.height - 5f))
+		press(Key.PageDown)
+
+		assertEquals(text.length, cursorIndex, "precondition: the page move reaches the document end")
+		assertEquals(state.scrollState.maxValue, state.scrollState.value)
+	}
+
+	@Test
+	fun `page up from the top row to the document start scrolls the top padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		state.scrollState.scrollTo(state.scrollState.minValue + 150)
+		test.waitForIdle()
+		clickAt(Offset(50f, 5f))
+		press(Key.PageUp)
+
+		assertEquals(0, cursorIndex, "precondition: the page move reaches the document start")
+		assertEquals(state.scrollState.minValue, state.scrollState.value)
+	}
+
+	@Test
 	fun `a click in the start padding places the caret at the row start`() = editorUiTest(
 		initialText = AnnotatedString("hello world\nsecond line"),
 		contentPadding = PADDING,

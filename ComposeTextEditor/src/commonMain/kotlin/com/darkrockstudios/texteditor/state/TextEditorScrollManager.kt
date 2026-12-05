@@ -279,7 +279,10 @@ class TextEditorScrollManager(
 	}
 
 	/** The content a scroll to a row keeps between [top] and [bottom], in a viewport [visibleHeight] tall. */
-	private class RowSpan(val top: Int, val bottom: Int, val visibleHeight: Int)
+	internal class RowSpan(val top: Int, val bottom: Int, val visibleHeight: Int)
+
+	/** The caret's row, with the padding a scroll to it shows (see [rowSpan]). */
+	internal fun caretSpan(): RowSpan = rowSpan(getCursorPosition(), getCursorAffinity(), withPadding = true)
 
 	/**
 	 * [offset]'s row, and with [withPadding] the content padding past it when it is the

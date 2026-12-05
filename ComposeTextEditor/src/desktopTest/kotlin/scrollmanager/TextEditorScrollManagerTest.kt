@@ -521,6 +521,64 @@ class TextEditorScrollManagerTest {
 	}
 
 	@Test
+	fun `test the last line and its bottom padding scroll above the covered bottom`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		val lineWraps = createTestLineWraps(10)
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(9, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(200)
+		manager.bottomContentPaddingPx = 10
+		manager.obscuredBottomPx = 40
+
+		every { scrollState.value } returns 0
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		// The padding (200..210) ends at the keyboard's top: 210 - uncovered height(60).
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(150, scrollSlot.captured)
+	}
+
+	@Test
+	fun `test a bottom padding too tall to show with the last line is left out`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		val lineWraps = createTestLineWraps(10)
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(9, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(200)
+		// The last line (20) and this padding (90) need 110 of a 100 pixel viewport.
+		manager.bottomContentPaddingPx = 90
+
+		every { scrollState.value } returns 0
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		// The last line alone, at the viewport's bottom: 200 - 100.
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(100, scrollSlot.captured)
+	}
+
+	@Test
 	fun `test a covered bottom that leaves no room for the caret row is ignored`() = testScope.runTest {
 		val scrollState = createMockScrollState()
 		val lineWraps = createTestLineWraps(10)
