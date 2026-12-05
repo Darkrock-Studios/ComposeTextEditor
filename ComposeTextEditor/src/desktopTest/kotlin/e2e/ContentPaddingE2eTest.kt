@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,10 +31,12 @@ import kotlin.test.assertTrue
 private val START_PAD = 30.dp
 private val TOP_PAD = 20.dp
 private val PADDING = PaddingValues(start = START_PAD, top = TOP_PAD, end = 40.dp, bottom = 20.dp)
+private val longDocument = AnnotatedString((0 until 100).joinToString("\n") { "line $it" })
 
 /**
  * The content padding is part of the editor: pointer input there reaches the
- * nearest row edge, and the placeholder sits where the first line does.
+ * nearest row edge, the placeholder sits where the first line does, and a scroll
+ * to the caret on the first or last line shows the padding past it.
  */
 @OptIn(ExperimentalTestApi::class)
 class ContentPaddingE2eTest {
@@ -46,6 +49,61 @@ class ContentPaddingE2eTest {
 		assertTrue(caret.y > 0f, "precondition: the top padding pushes the first line down")
 
 		assertEquals(Offset(0f, caret.y), state.placeholderTopLeft())
+	}
+
+	@Test
+	fun `moving the caret to the last line scrolls the bottom padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		clickAtCharacter(0)
+		press(Key.MoveEnd, ctrl = true)
+		assertEquals(state.scrollState.maxValue, state.scrollState.value, "the document end")
+
+		repeat(3) {
+			press(Key.Enter)
+			assertEquals(state.scrollState.maxValue, state.scrollState.value, "a new last line")
+		}
+	}
+
+	@Test
+	fun `moving the caret to the first line scrolls the top padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		clickAtCharacter(0)
+		press(Key.MoveEnd, ctrl = true)
+		press(Key.MoveHome, ctrl = true)
+
+		assertEquals(state.scrollState.minValue, state.scrollState.value)
+	}
+
+	@Test
+	fun `page down from the bottom row to the document end scrolls the bottom padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		state.scrollState.scrollTo(state.scrollState.maxValue - 150)
+		test.waitForIdle()
+		clickAt(Offset(50f, state.viewportSize.height - 5f))
+		press(Key.PageDown)
+
+		assertEquals(text.length, cursorIndex, "precondition: the page move reaches the document end")
+		assertEquals(state.scrollState.maxValue, state.scrollState.value)
+	}
+
+	@Test
+	fun `page up from the top row to the document start scrolls the top padding into view`() = editorUiTest(
+		initialText = longDocument,
+		contentPadding = PADDING,
+	) {
+		state.scrollState.scrollTo(state.scrollState.minValue + 150)
+		test.waitForIdle()
+		clickAt(Offset(50f, 5f))
+		press(Key.PageUp)
+
+		assertEquals(0, cursorIndex, "precondition: the page move reaches the document start")
+		assertEquals(state.scrollState.minValue, state.scrollState.value)
 	}
 
 	@Test

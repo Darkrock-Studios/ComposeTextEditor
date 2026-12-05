@@ -295,7 +295,8 @@ internal fun TextEditorState.moveCursorPageDown() = moveCursorByPage(1)
  * the caret's row once shifted that far, at the goal x of [moveCursorToRow], and at
  * least one row. A shift past the first or last row goes to the document start or
  * end. The view jumps with the caret, so the caret keeps its place on screen where
- * the scroll range allows, and always ends up visible.
+ * the scroll range allows, and always ends up visible, with the padding past the
+ * document's first or last row.
  */
 private fun TextEditorState.moveCursorByPage(direction: Int) {
 	val index = cursorRowIndex()
@@ -319,13 +320,5 @@ private fun TextEditorState.moveCursorByPage(direction: Int) {
 	}
 
 	val newRow = lineOffsets.getOrNull(cursorRowIndex()) ?: return
-	val newTop = newRow.offset.y.toInt()
-	val keepsScreenPlace = scrollState.value + newTop - row.offset.y.toInt()
-	val showsRowFrom = minOf(newTop, (newRow.offset.y + newRow.effectiveHeight).toInt() - pageHeight)
-	val maxScroll = maxOf(
-		scrollState.minValue,
-		scrollManager.totalContentHeight - pageHeight + scrollManager.bottomContentPaddingPx,
-	)
-	val target = keepsScreenPlace.coerceIn(showsRowFrom, newTop).coerceIn(scrollState.minValue, maxScroll)
-	scrollManager.scrollToKeepingCaret(target)
+	scrollManager.scrollToKeepingCaret(scrollState.value + newRow.offset.y.toInt() - row.offset.y.toInt())
 }

@@ -451,9 +451,9 @@ class TextEditorScrollManagerTest {
 		manager.ensureCursorVisible()
 		testScope.advanceUntilIdle()
 
-		// cursorTop(220) + cursorHeight(55) - viewportHeight(165)
+		// The last line shows with the bottom padding: cursorTop(220) + cursorHeight(55) + padding(20) - viewportHeight(165)
 		assertTrue(scrollSlot.isCaptured)
-		assertEquals(110, scrollSlot.captured)
+		assertEquals(130, scrollSlot.captured)
 	}
 
 	@Test
@@ -518,6 +518,93 @@ class TextEditorScrollManagerTest {
 		// The last line (y=180..200) ends at the keyboard's top: 200 - 60.
 		assertTrue(scrollSlot.isCaptured)
 		assertEquals(140, scrollSlot.captured)
+	}
+
+	@Test
+	fun `test the last line and its bottom padding scroll above the covered bottom`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		val lineWraps = createTestLineWraps(10)
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(9, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(200)
+		manager.bottomContentPaddingPx = 10
+		manager.obscuredBottomPx = 40
+
+		every { scrollState.value } returns 0
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		// The padding (200..210) ends at the keyboard's top: 210 - uncovered height(60).
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(150, scrollSlot.captured)
+	}
+
+	@Test
+	fun `test a bottom padding too tall to show with the last line is left out`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		val lineWraps = createTestLineWraps(10)
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(9, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(200)
+		// The last line (20) and this padding (90) need 110 of a 100 pixel viewport.
+		manager.bottomContentPaddingPx = 90
+
+		every { scrollState.value } returns 0
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		// The last line alone, at the viewport's bottom: 200 - 100.
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(100, scrollSlot.captured)
+	}
+
+	@Test
+	fun `test the first line scrolls to the document top past its paragraph space`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		// The first paragraph's space before puts its row at y=12.
+		val lineWraps = createTestLineWraps(10).map { it.copy(offset = it.offset + Offset(0f, 12f)) }
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(0, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(212)
+		manager.topContentPaddingPx = 20
+
+		every { scrollState.value } returns 100
+		every { scrollState.minValue } returns -20
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(-20, scrollSlot.captured)
 	}
 
 	@Test
