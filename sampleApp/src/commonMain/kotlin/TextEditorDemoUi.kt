@@ -30,8 +30,10 @@ import com.darkrockstudios.texteditor.behaviors.AutoLink
 import com.darkrockstudios.texteditor.behaviors.SmartPunctuation
 import com.darkrockstudios.texteditor.markdown.MarkdownShortcuts
 import com.darkrockstudios.texteditor.markdown.withMarkdown
+import com.darkrockstudios.texteditor.richstyle.ImageBlockAlignment
 import com.darkrockstudios.texteditor.richstyle.ImageBlockSize
 import com.darkrockstudios.texteditor.richstyle.ImageBlockSpanStyle
+import com.darkrockstudios.texteditor.richstyle.RichSpan
 import com.darkrockstudios.texteditor.richstyle.ImageLength
 import com.darkrockstudios.texteditor.richstyle.RichSpanStyle
 import com.darkrockstudios.texteditor.richstyle.SpellCheckStyle
@@ -131,6 +133,10 @@ fun TextEditorDemoUi(
 		// Ahead of the line block behavior, so Enter on a list item links too.
 		if (options.autoLink.typed || options.autoLink.pasted) state.editBehaviors.add(0, options.autoLink)
 	}
+	LaunchedEffect(state, options.imageAlignment) {
+		state.alignImages(options.imageAlignment)
+		state.editOperations.collect { state.alignImages(options.imageAlignment) }
+	}
 	LaunchedEffect(state, options.markdownShortcuts) {
 		state.editBehaviors.removeAll { it is MarkdownShortcuts }
 		// Ahead of the line block behavior, so Enter on a fence line reaches it.
@@ -141,6 +147,7 @@ fun TextEditorDemoUi(
 		MarkdownImportDialog(
 			onImport = {
 				markdownExtension.importMarkdown(it)
+				state.alignImages(options.imageAlignment)
 				importing = false
 			},
 			onDismiss = { importing = false },
@@ -160,6 +167,7 @@ fun TextEditorDemoUi(
 					val markdown = markdownExtension.exportAsMarkdown()
 					println("Roundtrip export:\n$markdown")
 					markdownExtension.importMarkdown(markdown)
+					state.alignImages(options.imageAlignment)
 				}
 			}
 			DemoOptionsButton(
@@ -233,6 +241,7 @@ private data class EditorOptions(
 	val imageHeightCapped: Boolean = false,
 	val imageUpscale: Boolean = false,
 	val imageFramed: Boolean = false,
+	val imageAlignment: ImageBlockAlignment = ImageBlockAlignment.Center,
 ) {
 	val imageSize: ImageBlockSize
 		get() = if (imageFramed) {
@@ -338,7 +347,24 @@ private fun editorOptionGroups(
 				),
 			)
 		} else null,
+		if (markdown) {
+			DemoOptionGroup(
+				"Image alignment",
+				ImageBlockAlignment.entries.map { align ->
+					DemoOption(align.name, options.imageAlignment == align) { on ->
+						if (on) onChange(options.copy(imageAlignment = align))
+					}
+				},
+			)
+		} else null,
 	)
+}
+
+/** Sets every image block's [ImageBlockSpanStyle.align]: the demo aligns them all alike. */
+private fun TextEditorState.alignImages(align: ImageBlockAlignment) {
+	val stale = richSpanManager.getAllRichSpans().filter { (it.style as? ImageBlockSpanStyle)?.let { style -> style.align != align } == true }
+	if (stale.isEmpty()) return
+	updateRichSpans(stale, stale.map { RichSpan(it.range, (it.style as ImageBlockSpanStyle).copy(align = align)) })
 }
 
 private val NO_SMART_PUNCTUATION = SmartPunctuation(
