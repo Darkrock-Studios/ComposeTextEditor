@@ -320,13 +320,5 @@ private fun TextEditorState.moveCursorByPage(direction: Int) {
 	}
 
 	val newRow = lineOffsets.getOrNull(cursorRowIndex()) ?: return
-	val keepsScreenPlace = scrollState.value + newRow.offset.y.toInt() - row.offset.y.toInt()
-	val shown = scrollManager.caretSpan()
-	val showsRowFrom = minOf(shown.top, shown.bottom - pageHeight)
-	val maxScroll = maxOf(
-		scrollState.minValue,
-		scrollManager.totalContentHeight - pageHeight + scrollManager.bottomContentPaddingPx,
-	)
-	val target = keepsScreenPlace.coerceIn(showsRowFrom, shown.top).coerceIn(scrollState.minValue, maxScroll)
-	scrollManager.scrollToKeepingCaret(target)
+	scrollManager.scrollToKeepingCaret(scrollState.value + newRow.offset.y.toInt() - row.offset.y.toInt())
 }
