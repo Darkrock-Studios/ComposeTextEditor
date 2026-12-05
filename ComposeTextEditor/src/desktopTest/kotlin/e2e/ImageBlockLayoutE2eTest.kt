@@ -22,10 +22,12 @@ import androidx.compose.ui.unit.dp
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.RichTextView
 import com.darkrockstudios.texteditor.richstyle.IMAGE_PLACEHOLDER
+import com.darkrockstudios.texteditor.richstyle.ImageBlockAlignment
 import com.darkrockstudios.texteditor.richstyle.ImageBlockSize
 import com.darkrockstudios.texteditor.richstyle.ImageBlockSpanStyle
 import com.darkrockstudios.texteditor.richstyle.ImageLength
 import com.darkrockstudios.texteditor.richstyle.InMemoryImageProvider
+import com.darkrockstudios.texteditor.richstyle.RichSpan
 import com.darkrockstudios.texteditor.state.TextEditorState
 import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import utils.EDITOR_TEST_TAG
@@ -151,6 +153,78 @@ class ImageBlockLayoutE2eTest {
 		assertEquals(Rect(160f, 0f, 240f, 160f), onNodeWithTag("view").imageBounds())
 	}
 
+	@Test
+	fun `an image aligned left or right is drawn against that edge`() {
+		val half = ImageBlockSize(maxWidth = ImageLength.Fraction(0.5f))
+		assertEquals(Rect(0f, 0f, 200f, 100f), readOnlyImageBounds(solidBitmap(200, 100), half, ImageBlockAlignment.Left))
+		assertEquals(Rect(100f, 0f, 300f, 100f), readOnlyImageBounds(solidBitmap(200, 100), half, ImageBlockAlignment.Center))
+		assertEquals(Rect(200f, 0f, 400f, 100f), readOnlyImageBounds(solidBitmap(200, 100), half, ImageBlockAlignment.Right))
+	}
+
+	@Test
+	fun `an aligned image sits against the edge of its frame too`() {
+		// Fitted to 80x160 in the 160 square frame, the frame against the view's edge.
+		assertEquals(Rect(0f, 0f, 80f, 160f), readOnlyImageBounds(solidBitmap(100, 200), square, ImageBlockAlignment.Left))
+		assertEquals(Rect(320f, 0f, 400f, 160f), readOnlyImageBounds(solidBitmap(100, 200), square, ImageBlockAlignment.Right))
+	}
+
+	@Test
+	fun `an image already shown moves when its alignment changes`() = runSkikoComposeUiTest(density = Density(1f)) {
+		val provider = InMemoryImageProvider().apply { put("img", solidBitmap(200, 100)) }
+		lateinit var state: TextEditorState
+		setContent {
+			state = rememberTextEditorState(initialText = AnnotatedString("below"))
+			RichTextView(state = state, modifier = Modifier.width(400.dp).testTag("view"))
+		}
+		waitForIdle()
+		state.insertImageBlock(provider, size = ImageBlockSize(maxWidth = ImageLength.Fraction(0.5f)))
+		waitForIdle()
+		assertEquals(Rect(100f, 0f, 300f, 100f), onNodeWithTag("view").imageBounds())
+
+		val image = state.richSpanManager.getAllRichSpans().single { it.style is ImageBlockSpanStyle }
+		val right = RichSpan(image.range, (image.style as ImageBlockSpanStyle).copy(align = ImageBlockAlignment.Right))
+		state.updateRichSpans(listOf(image), listOf(right))
+		waitForIdle()
+
+		assertEquals(Rect(200f, 0f, 400f, 100f), onNodeWithTag("view").imageBounds())
+	}
+
+	@Test
+	fun `an image already shown in the editor moves when its alignment changes`() = editorUiTest(
+		initialText = AnnotatedString("below"),
+	) {
+		state.imageSize = ImageBlockSize(maxWidth = ImageLength.Fraction(0.5f))
+		state.insertImageBlock(InMemoryImageProvider().apply { put("img", solidBitmap(200, 100)) })
+		test.waitForIdle()
+		val centred = test.onNodeWithTag(EDITOR_TEST_TAG).imageBounds()
+
+		val image = state.richSpanManager.getAllRichSpans().single { it.style is ImageBlockSpanStyle }
+		val right = RichSpan(image.range, (image.style as ImageBlockSpanStyle).copy(align = ImageBlockAlignment.Right))
+		state.updateRichSpans(listOf(image), listOf(right))
+		test.waitForIdle()
+
+		val moved = test.onNodeWithTag(EDITOR_TEST_TAG).imageBounds()
+		assertEquals(state.viewportSize.width, moved.right, "centred at $centred, then drawn at $moved")
+	}
+
+	/** Where [bitmap] is drawn in a 400 wide read-only view, as an image block of [size] aligned by [align]. */
+	private fun readOnlyImageBounds(bitmap: ImageBitmap, size: ImageBlockSize, align: ImageBlockAlignment): Rect {
+		lateinit var bounds: Rect
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val provider = InMemoryImageProvider().apply { put("img", bitmap) }
+			lateinit var state: TextEditorState
+			setContent {
+				state = rememberTextEditorState(initialText = AnnotatedString("below"))
+				RichTextView(state = state, modifier = Modifier.width(400.dp).testTag("view"))
+			}
+			waitForIdle()
+			state.insertImageBlock(provider, size = size, align = align)
+			waitForIdle()
+			bounds = onNodeWithTag("view").imageBounds()
+		}
+		return bounds
+	}
+
 	private fun solidBitmap(width: Int, height: Int): ImageBitmap = ImageBitmap(width, height).also {
 		Canvas(it).drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint().apply { color = IMAGE_COLOR })
 	}
@@ -167,13 +241,17 @@ class ImageBlockLayoutE2eTest {
 		return assertNotNull(bounds, "the image is drawn")
 	}
 
-	private fun TextEditorState.insertImageBlock(provider: InMemoryImageProvider, size: ImageBlockSize? = null) {
+	private fun TextEditorState.insertImageBlock(
+		provider: InMemoryImageProvider,
+		size: ImageBlockSize? = null,
+		align: ImageBlockAlignment = ImageBlockAlignment.Center,
+	) {
 		insertStringAtCursor(IMAGE_PLACEHOLDER)
 		insertNewlineAtCursor()
 		addRichSpan(
 			start = CharLineOffset(0, 0),
 			end = CharLineOffset(0, IMAGE_PLACEHOLDER.length),
-			style = ImageBlockSpanStyle(source = "img", provider = provider, size = size),
+			style = ImageBlockSpanStyle(source = "img", provider = provider, size = size, align = align),
 		)
 	}
 

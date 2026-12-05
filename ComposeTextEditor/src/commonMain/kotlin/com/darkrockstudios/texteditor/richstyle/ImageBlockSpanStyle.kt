@@ -17,7 +17,7 @@ import com.darkrockstudios.texteditor.effectiveHeight
 import com.darkrockstudios.texteditor.state.TextEditorState
 
 /**
- * A [BlockSpanStyle] that renders an image centred on its line. Pair with
+ * A [BlockSpanStyle] that renders an image across its line as [align] places it. Pair with
  * [IMAGE_PLACEHOLDER] (a single space) on a line of its own: the editor sizes the
  * line to the image's height within its bounds, [size] or the editor's
  * [TextEditorState.imageSize], and the style draws the bitmap into that area.
@@ -33,6 +33,7 @@ data class ImageBlockSpanStyle(
 	val placeholderHeightDp: Float = 200f,
 	/** This image's bounds, in place of the editor's [TextEditorState.imageSize]. */
 	val size: ImageBlockSize? = null,
+	val align: ImageBlockAlignment = ImageBlockAlignment.Center,
 ) : BlockSpanStyle {
 
 	/** The height with [size] or [ImageBlockSize.DEFAULT], the viewport's height unknown. */
@@ -63,12 +64,12 @@ data class ImageBlockSpanStyle(
 		val width = if (state.softWrap) size.width else state.viewportSize.width
 		val frame = (this@ImageBlockSpanStyle.size ?: state.imageSize).frameSize(state.viewportSize, this)
 		val boxWidth = frame?.width ?: width
-		val box = Rect(Offset((width - boxWidth) / 2f, 0f), Size(boxWidth, height))
+		val box = Rect(Offset(align.offset(width - boxWidth), 0f), Size(boxWidth, height))
 		when (val resource = provider.resolve(source).value) {
 			is ImageBlockResource.Loaded -> {
 				val bitmap = resource.bitmap
 				val drawn = drawnSize(this, state.viewportSize, state.imageSize) ?: return
-				val left = box.left + (box.width - drawn.width) / 2f
+				val left = box.left + align.offset(box.width - drawn.width)
 				val top = if (frame != null) (box.height - drawn.height) / 2f else 0f
 				drawImage(
 					image = bitmap,
@@ -97,6 +98,13 @@ data class ImageBlockSpanStyle(
 			style = Stroke(width = 1f),
 		)
 	}
+}
+
+/** Where to start something [space] narrower than its line. */
+private fun ImageBlockAlignment.offset(space: Float): Float = when (this) {
+	ImageBlockAlignment.Left -> 0f
+	ImageBlockAlignment.Center -> space / 2f
+	ImageBlockAlignment.Right -> space
 }
 
 /** Single space character that anchors an [ImageBlockSpanStyle] to a line. */
