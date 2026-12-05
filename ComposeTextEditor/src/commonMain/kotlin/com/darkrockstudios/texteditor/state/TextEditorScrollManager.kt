@@ -304,7 +304,8 @@ class TextEditorScrollManager(
 		val plain = RowSpan(top, top + height, visibleHeight)
 		if (!withPadding || wrap == null || index !in rows.indices) return plain
 
-		val paddedTop = if (index == 0) top - topContentPaddingPx else top
+		// The document top, above any space before the first paragraph.
+		val paddedTop = if (index == 0) -topContentPaddingPx else top
 		val paddedBottom = if (index == rows.lastIndex) {
 			maxOf(plain.bottom, ceil(wrap.bandBottom).toInt()) + bottomContentPaddingPx
 		} else {

@@ -579,6 +579,35 @@ class TextEditorScrollManagerTest {
 	}
 
 	@Test
+	fun `test the first line scrolls to the document top past its paragraph space`() = testScope.runTest {
+		val scrollState = createMockScrollState()
+		// The first paragraph's space before puts its row at y=12.
+		val lineWraps = createTestLineWraps(10).map { it.copy(offset = it.offset + Offset(0f, 12f)) }
+
+		val manager = TextEditorScrollManager(
+			scope = testScope,
+			scrollState = scrollState,
+			getLines = { List(10) { AnnotatedString("Line $it") } },
+			getViewportSize = { Size(100f, 100f) },
+			getCursorPosition = { CharLineOffset(0, 5) },
+			getLineOffsets = { lineWraps }
+		)
+		manager.updateContentHeight(212)
+		manager.topContentPaddingPx = 20
+
+		every { scrollState.value } returns 100
+		every { scrollState.minValue } returns -20
+		val scrollSlot = slot<Int>()
+		coEvery { scrollState.animateScrollTo(capture(scrollSlot)) } returns Unit
+
+		manager.ensureCursorVisible()
+		testScope.advanceUntilIdle()
+
+		assertTrue(scrollSlot.isCaptured)
+		assertEquals(-20, scrollSlot.captured)
+	}
+
+	@Test
 	fun `test a covered bottom that leaves no room for the caret row is ignored`() = testScope.runTest {
 		val scrollState = createMockScrollState()
 		val lineWraps = createTestLineWraps(10)
