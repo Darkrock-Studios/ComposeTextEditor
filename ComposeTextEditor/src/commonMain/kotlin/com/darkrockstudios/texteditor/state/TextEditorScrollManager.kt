@@ -9,7 +9,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.AnnotatedString
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.LineWrap
+import com.darkrockstudios.texteditor.bandBottom
 import com.darkrockstudios.texteditor.cursor.getWrapForDrawing
+import com.darkrockstudios.texteditor.cursor.getWrappedLineIndex
 import com.darkrockstudios.texteditor.effectiveHeight
 import com.darkrockstudios.texteditor.lastRowAtOrAbove
 import kotlinx.coroutines.CoroutineScope
@@ -276,17 +278,42 @@ class TextEditorScrollManager(
 		}.coerceIn(0, sideways.maxValue)
 	}
 
+	/** The content a scroll to a row keeps between [top] and [bottom], in a viewport [visibleHeight] tall. */
+	private class RowSpan(val top: Int, val bottom: Int, val visibleHeight: Int)
+
+	/**
+	 * [offset]'s row, and with [withPadding] the content padding past it when it is the
+	 * document's first or last row, as a scroll to that end shows, unless that leaves no room.
+	 */
+	private fun rowSpan(offset: CharLineOffset, affinity: CaretAffinity, withPadding: Boolean): RowSpan {
+		val top = calculateOffsetYPosition(offset, affinity).toInt()
+		val height = calculateLineHeight(offset, affinity)
+		val visibleHeight = caretViewportHeight(height)
+		val rows = getLineOffsets()
+		val row = if (withPadding) rows.getWrappedLineIndex(offset, affinity) else -1
+		if (row !in rows.indices) return RowSpan(top, top + height, visibleHeight)
+		val paddedTop = if (row == 0) top - topContentPaddingPx else top
+		val paddedBottom = if (row == rows.lastIndex) {
+			maxOf(top + height, ceil(rows[row].bandBottom).toInt()) + bottomContentPaddingPx
+		} else {
+			top + height
+		}
+		return if (paddedBottom - paddedTop <= visibleHeight) {
+			RowSpan(paddedTop, paddedBottom, visibleHeight)
+		} else {
+			RowSpan(top, top + height, visibleHeight)
+		}
+	}
+
 	/** The scroll that shows [offset]'s whole row, moving just far enough, as native editors scroll. */
 	private fun scrollShowing(offset: CharLineOffset, affinity: CaretAffinity): Int {
-		val cursorTop = calculateOffsetYPosition(offset, affinity).toInt()
-		val cursorHeight = calculateLineHeight(offset, affinity)
+		val span = rowSpan(offset, affinity, withPadding = true)
 		val viewportTop = scrollState.value
 		val minScroll = scrollState.minValue
-		val visibleHeight = caretViewportHeight(cursorHeight)
-		return if (cursorTop < viewportTop) {
-			cursorTop.coerceIn(minScroll, maxScroll)
-		} else if (cursorTop + cursorHeight > viewportTop + visibleHeight) {
-			(cursorTop + cursorHeight - visibleHeight).coerceIn(minScroll, maxScroll)
+		return if (span.top < viewportTop) {
+			span.top.coerceIn(minScroll, maxScroll)
+		} else if (span.bottom > viewportTop + span.visibleHeight) {
+			(span.bottom - span.visibleHeight).coerceIn(minScroll, maxScroll)
 		} else {
 			viewportTop
 		}
@@ -306,7 +333,7 @@ class TextEditorScrollManager(
 	fun ensureCursorVisible() {
 		if (cursorScrollSuppressed) return
 		ensureLineShaped(getCursorPosition().line)
-		if (!isOffsetVisible(getCursorPosition(), getCursorAffinity())) {
+		if (!isOffsetVisible(getCursorPosition(), getCursorAffinity(), withPadding = true)) {
 			scrollToCursor()
 		}
 	}
@@ -328,19 +355,20 @@ class TextEditorScrollManager(
 		if (scrollJob?.isActive == true && !isScrollingToCursor) return
 		stopScrolling()
 		ensureLineShaped(getCursorPosition().line)
-		if (isOffsetVisible(getCursorPosition(), getCursorAffinity())) return
+		if (isOffsetVisible(getCursorPosition(), getCursorAffinity(), withPadding = true)) return
 		scrollState.scrollTo(scrollShowing(getCursorPosition(), getCursorAffinity()))
 		horizontalScrollState.scrollTo(scrollXShowing(getCursorPosition(), getCursorAffinity()))
 	}
 
-	private fun isOffsetVisible(offset: CharLineOffset, affinity: CaretAffinity): Boolean {
+	/** Whether [offset]'s row is in view; with [withPadding], also the padding [rowSpan] adds to it. */
+	private fun isOffsetVisible(offset: CharLineOffset, affinity: CaretAffinity, withPadding: Boolean = false): Boolean {
 		if (scrollXShowing(offset, affinity) != horizontalScrollState.value) return false
-		val cursorTop = calculateOffsetYPosition(offset, affinity).toInt()
-		val cursorHeight = calculateLineHeight(offset, affinity)
-		val cursorBottom = cursorTop + cursorHeight
+		val span = rowSpan(offset, affinity, withPadding)
+		val cursorTop = span.top
+		val cursorBottom = span.bottom
 
 		val viewPortTop = scrollState.value
-		val viewPortBottom = viewPortTop + caretViewportHeight(cursorHeight)
+		val viewPortBottom = viewPortTop + span.visibleHeight
 
 		// Check if both top and bottom of cursor are within viewport
 		val topVisible = cursorTop in viewPortTop..viewPortBottom

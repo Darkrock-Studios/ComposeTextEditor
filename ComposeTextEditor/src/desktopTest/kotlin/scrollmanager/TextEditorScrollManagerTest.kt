@@ -451,9 +451,9 @@ class TextEditorScrollManagerTest {
 		manager.ensureCursorVisible()
 		testScope.advanceUntilIdle()
 
-		// cursorTop(220) + cursorHeight(55) - viewportHeight(165)
+		// The last line shows with the bottom padding: cursorTop(220) + cursorHeight(55) + padding(20) - viewportHeight(165)
 		assertTrue(scrollSlot.isCaptured)
-		assertEquals(110, scrollSlot.captured)
+		assertEquals(130, scrollSlot.captured)
 	}
 
 	@Test
