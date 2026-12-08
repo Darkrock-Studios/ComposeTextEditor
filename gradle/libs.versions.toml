@@ -9,6 +9,7 @@ androidx-core = "1.19.1"
 androidx-concurrent = "1.2.0"
 compose-multiplatform = "1.13.0"
 compose-hot-reload = "1.3.0"
+compose-material-icons = "1.7.3"
 kotlin = "2.4.21"
 kotlinx-coroutines = "1.11.0"
 ksoup = "0.2.6"
@@ -44,6 +45,7 @@ markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 platform-spellchecker = { module = "com.darkrockstudios:platform-spellcheckerkt", version.ref = "spellcheckerkt" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
+compose-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "compose-material-icons" }
 material3-multiplatform = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3-multiplatform" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
