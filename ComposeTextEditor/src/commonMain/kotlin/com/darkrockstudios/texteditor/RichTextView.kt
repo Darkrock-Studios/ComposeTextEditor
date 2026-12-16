@@ -16,6 +16,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -75,16 +77,25 @@ fun RichTextView(
 ) {
 	LendComposition(state)
 	PlatformAccessibilityBridge()
-	val currentOnLinkClick by rememberUpdatedState(onLinkClick)
-	val linkClicks = remember { LinkClicks.forReadOnly { currentOnLinkClick } }
 	val hasLinkClick = onLinkClick != null
+	val currentOnLinkClick by rememberUpdatedState(onLinkClick)
+	val linkClicks = if (isSelectable || hasLinkClick) {
+		remember { LinkClicks.forReadOnly { currentOnLinkClick } }
+	} else {
+		null
+	}
 	val canvasPlacement = remember { CanvasPlacement() }
 	val document = remember(state, hasLinkClick) {
 		SemanticsDocument(state, canvasPlacement, if (hasLinkClick) { url -> currentOnLinkClick?.invoke(url) } else null)
 	}
 
-	SyncStyleToState(state, style)
-	RelayoutBlocksOnHeightChange(state)
+	// Only observe block heights when the document actually contains block spans (e.g. inline images)
+	val hasBlockSpans = remember(state, state.revision) {
+		state.richSpanManager.getAllRichSpans().any { it.style is com.darkrockstudios.texteditor.richstyle.BlockSpanStyle }
+	}
+	if (hasBlockSpans) {
+		RelayoutBlocksOnHeightChange(state)
+	}
 
 	if (isSelectable) {
 		val clipboard = LocalClipboard.current
@@ -171,86 +182,106 @@ fun RichTextView(
 private fun RichTextViewBody(
 	state: TextEditorState,
 	modifier: Modifier,
-	canvasPlacement: CanvasPlacement,
+	canvasPlacement: CanvasPlacement?,
 	contentPadding: PaddingValues,
 	style: TextEditorStyle,
 	isSelectable: Boolean,
 	onContextMenuRequest: ((Offset) -> Unit)?,
-	linkClicks: LinkClicks,
+	linkClicks: LinkClicks?,
 	touchToolbar: TouchToolbar?,
 ) {
 	val density = LocalDensity.current
 	val layoutDirection = LocalLayoutDirection.current
+	val startPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() }
+	val endPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() }
+	val topPx = with(density) { contentPadding.calculateTopPadding().toPx() }
+	val bottomPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
 
-	BoxWithConstraints(modifier = modifier) {
-		val totalWidthPx = with(density) { maxWidth.toPx() }
-		val startPx = with(density) { contentPadding.calculateStartPadding(layoutDirection).toPx() }
-		val endPx = with(density) { contentPadding.calculateEndPadding(layoutDirection).toPx() }
-		val contentWidthPx = (totalWidthPx - startPx - endPx).coerceAtLeast(0f)
-
-		// Drive line layout from the available content width. Height is set arbitrarily large
-		// — RichTextView never scrolls, so the viewport height only affects DrawEditorText's
-		// visible-range culling, which we want to be a no-op.
-		LaunchedEffect(contentWidthPx) {
-			if (contentWidthPx > 0f) {
-				state.onViewportSizeChange(Size(contentWidthPx, Float.MAX_VALUE / 2))
-			}
+	// The padding goes below the pointer input so presses in it still reach the text.
+	val contentOrigin by rememberUpdatedState(
+		with(density) {
+			Offset(
+				contentPadding.calculateLeftPadding(layoutDirection).roundToPx().toFloat(),
+				contentPadding.calculateTopPadding().roundToPx().toFloat(),
+			)
 		}
+	)
+	val pointerModifier = if (isSelectable && linkClicks != null) {
+		Modifier
+			.textEditorPointerIcon(state, linkClicks, contentOrigin = { contentOrigin })
+			.textEditorPointerInputHandling(
+				state = state,
+				onContextMenuRequest = onContextMenuRequest,
+				hasCaret = false,
+				tasks = null,
+				links = linkClicks,
+				contentOrigin = { contentOrigin },
+				touchToolbar = touchToolbar,
+				handles = style.handleShape.look,
+			)
+			.padding(contentPadding)
+			.textMagnifier(state, style)
+	} else if (linkClicks != null) {
+		Modifier
+			.textEditorPointerIcon(state, linkClicks, default = null, contentOrigin = { contentOrigin })
+			.linkClickHandling(state, linkClicks, contentOrigin = { contentOrigin })
+			.padding(contentPadding)
+	} else {
+		Modifier.padding(contentPadding)
+	}
 
-		val contentHeightPx = state.lineOffsets.lastOrNull()?.bandBottom ?: 0f
-
-		// The padding goes below the pointer input so presses in it still reach the text.
-		val contentOrigin by rememberUpdatedState(
-			with(density) {
-				Offset(
-					contentPadding.calculateLeftPadding(layoutDirection).roundToPx().toFloat(),
-					contentPadding.calculateTopPadding().roundToPx().toFloat(),
-				)
-			}
-		)
-		val pointerModifier = if (isSelectable) {
-			Modifier
-				.textEditorPointerIcon(state, linkClicks, contentOrigin = { contentOrigin })
-				.textEditorPointerInputHandling(
-					state = state,
-					onContextMenuRequest = onContextMenuRequest,
-					hasCaret = false,
-					tasks = null,
-					links = linkClicks,
-					contentOrigin = { contentOrigin },
-					touchToolbar = touchToolbar,
-					handles = style.handleShape.look,
-				)
-				.padding(contentPadding)
-				.textMagnifier(state, style)
-		} else {
-			Modifier
-				.textEditorPointerIcon(state, linkClicks, default = null, contentOrigin = { contentOrigin })
-				.linkClickHandling(state, linkClicks, contentOrigin = { contentOrigin })
-				.padding(contentPadding)
-		}
-
-		// The canvas: a box, so the handles' popups are placed from its content.
-		Box(
-			modifier = pointerModifier
-				.onGloballyPositioned {
-					canvasPlacement.coordinates = it
-					// The touch toolbar is placed in root coordinates, from the canvas's.
-					if (isSelectable) state.canvasLayoutCoordinates = it
-				}
-				.fillMaxWidth()
-				.height(with(density) { contentHeightPx.toDp() })
-				.graphicsLayer { clip = false }
-				.drawBehind {
-					try {
-						DrawEditorText(state, style, decorateLine = null)
-					} catch (_: IllegalArgumentException) {
-						// Mid-resize layout race; the next frame will recover, mirrors BasicTextEditor.
+	Layout(
+		modifier = modifier,
+		content = {
+			// The canvas: a box, so the handles' popups are placed from its content.
+			Box(
+				modifier = pointerModifier
+					.let { base ->
+						if (canvasPlacement != null || isSelectable) {
+							base.onGloballyPositioned {
+								canvasPlacement?.coordinates = it
+								// The touch toolbar is placed in root coordinates, from the canvas's.
+								if (isSelectable) state.canvasLayoutCoordinates = it
+							}
+						} else {
+							base
+						}
 					}
-					if (isSelectable) DrawSelection(state, style.selectionColorFor(state.hasFocus))
-				}
-		) {
-			if (isSelectable) TouchHandlePopups(state, style.handleShape.look, style.effectiveHandleColor, touchToolbar)
+					.fillMaxSize()
+					.graphicsLayer { clip = false }
+					.drawBehind {
+						try {
+							DrawEditorText(state, style, decorateLine = null)
+						} catch (_: IllegalArgumentException) {
+							// Mid-resize layout race; the next frame will recover, mirrors BasicTextEditor.
+						}
+						if (isSelectable) DrawSelection(state, style.selectionColorFor(state.hasFocus))
+					}
+			) {
+				if (isSelectable) TouchHandlePopups(state, style.handleShape.look, style.effectiveHandleColor, touchToolbar)
+			}
+		},
+	) { measurables, constraints ->
+		val availableWidthPx = if (constraints.hasBoundedWidth) {
+			constraints.maxWidth.toFloat()
+		} else {
+			constraints.minWidth.toFloat()
+		}
+		val contentWidthPx = (availableWidthPx - startPx - endPx).coerceAtLeast(0f)
+		if (contentWidthPx > 0f) {
+			state.prepareReadOnlyLayout(
+				style = style,
+				density = density,
+				contentWidthPx = contentWidthPx,
+			)
+		}
+		val contentHeightPx = state.lineOffsets.lastOrNull()?.bandBottom ?: 0f
+		val desiredHeight = kotlin.math.ceil(contentHeightPx + topPx + bottomPx).toInt().coerceAtLeast(0)
+		val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+		val height = desiredHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+		val placeable = measurables.first().measure(Constraints.fixed(width, height))
+		layout(width, height) {
+			placeable.placeRelative(0, 0)
 		}
 	}
 }

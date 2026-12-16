@@ -4,6 +4,8 @@ package e2e
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -117,4 +119,30 @@ class HostCreatedStateE2eTest {
 		assertTrue(state.scope.isActive)
 		assertTrue(state.lineOffsets.isNotEmpty())
 	}
+
+	@Test
+	fun `a read-only view measures its full content height on the first layout pass`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("Line 1\nLine 2\nLine 3\nLine 4"))
+			val observedHeights = mutableListOf<Int>()
+			setContent {
+				RichTextView(
+					state = state,
+					modifier = Modifier
+						.width(240.dp)
+						.onSizeChanged { observedHeights += it.height },
+				)
+			}
+			waitForIdle()
+			assertTrue(observedHeights.isNotEmpty(), "expected at least one layout measurement")
+			assertTrue(
+				observedHeights.first() > 0,
+				"first layout pass should already measure non-zero height, observed=$observedHeights",
+			)
+			assertEquals(
+				observedHeights.first(),
+				observedHeights.last(),
+				"height should not jump after the first frame, observed=$observedHeights",
+			)
+		}
 }

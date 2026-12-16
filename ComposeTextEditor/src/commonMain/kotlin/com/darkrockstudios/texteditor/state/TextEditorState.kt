@@ -28,6 +28,7 @@ import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.LineWrap
 import com.darkrockstudios.texteditor.MAX_FIXED_PX
 import com.darkrockstudios.texteditor.TextEditorRange
+import com.darkrockstudios.texteditor.TextEditorStyle
 import com.darkrockstudios.texteditor.annotatedstring.normalizeLineEndings
 import com.darkrockstudios.texteditor.annotatedstring.splitAnnotatedString
 import com.darkrockstudios.texteditor.annotatedstring.subSequence
@@ -169,9 +170,11 @@ class TextEditorState private constructor(
 		get() = boundMeasurer
 			?: error("This TextEditorState borrows its TextMeasurer from the editor showing it, and none is showing it")
 		internal set(value) {
-			boundMeasurer = value
-			invalidateLayoutInputs()
-			updateBookKeeping(LayoutUpdate.Reshape)
+			if (boundMeasurer !== value) {
+				boundMeasurer = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
 		}
 
 	/**
@@ -208,28 +211,33 @@ class TextEditorState private constructor(
 		selector.hideCaretHandle()
 	}
 
-	var textStyle: TextStyle = TextStyle.Default
+	private var _textStyle: TextStyle = TextStyle.Default
+
+	var textStyle: TextStyle
+		get() = _textStyle
 		internal set(value) {
-			if (field != value) {
-				field = value
+			if (_textStyle != value) {
+				_textStyle = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
 		}
+
+	private var _paragraphSpacing: Dp = 0.dp
 
 	/**
 	 * The space below every paragraph, unless the paragraph's own format says
 	 * otherwise; mirrored from [com.darkrockstudios.texteditor.TextEditorStyle.paragraphSpacing].
 	 */
-	var paragraphSpacing: Dp = 0.dp
+	var paragraphSpacing: Dp
+		get() = _paragraphSpacing
 		internal set(value) {
-			if (field != value) {
-				field = value
+			if (_paragraphSpacing != value) {
+				_paragraphSpacing = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
 		}
-
 	private var wraps by mutableStateOf(true)
 
 	/**
@@ -385,7 +393,6 @@ class TextEditorState private constructor(
 		internal set
 	var tableHeaderBackgroundColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
-
 	/**
 	 * The bounds an image block is drawn within, mirrored from
 	 * [TextEditorStyle.imageSize][com.darkrockstudios.texteditor.TextEditorStyle.imageSize].
@@ -890,10 +897,13 @@ class TextEditorState private constructor(
 	 * Density used by [BlockSpanStyle] spans to convert their intrinsic size to
 	 * pixels. Set by the host composable from [androidx.compose.ui.platform.LocalDensity].
 	 */
-	internal var density: Density? = null
+	private var _density: Density? = null
+
+	internal var density: Density?
+		get() = _density
 		set(value) {
-			if (field != value) {
-				field = value
+			if (_density != value) {
+				_density = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
@@ -1982,6 +1992,79 @@ class TextEditorState private constructor(
 	private fun rowsAreCurrent(width: Float): Boolean =
 		draft == null && _lineOffsets.isNotEmpty() && width == lastLayoutWidth &&
 				lastLayoutGeneration == layoutInputGeneration && lastLayoutLines === textLines
+
+	/**
+	 * Synchronously applies visual style, density, and available width for read-only
+	 * preview rendering so [lineOffsets] and content height are ready on the first frame
+	 * without waiting for a deferred effect.
+	 */
+	internal fun prepareReadOnlyLayout(
+		style: TextEditorStyle,
+		density: Density,
+		contentWidthPx: Float,
+		measurer: TextMeasurer? = null,
+	) {
+		var layoutInputsChanged = false
+		if (measurer != null && boundMeasurer !== measurer) {
+			boundMeasurer = measurer
+			layoutInputsChanged = true
+		}
+		if (_density != density) {
+			_density = density
+			layoutInputsChanged = true
+		}
+		if (_textStyle != style.textStyle) {
+			_textStyle = style.textStyle
+			layoutInputsChanged = true
+		}
+		if (_paragraphSpacing != style.paragraphSpacing) {
+			_paragraphSpacing = style.paragraphSpacing
+			layoutInputsChanged = true
+		}
+		if (imageSize != style.imageSize) {
+			imageSize = style.imageSize
+			layoutInputsChanged = true
+		}
+		if (textColor != style.textColor) textColor = style.textColor
+		if (bulletColor != style.bulletColor) bulletColor = style.bulletColor
+		if (blockquoteBarColor != style.blockquoteBarColor) blockquoteBarColor = style.blockquoteBarColor
+		if (blockquoteBackgroundColor != style.blockquoteBackgroundColor) blockquoteBackgroundColor = style.blockquoteBackgroundColor
+		if (orderedListMarkerColor != style.orderedListMarkerColor) orderedListMarkerColor = style.orderedListMarkerColor
+		if (codeFenceBackgroundColor != style.codeFenceBackgroundColor) codeFenceBackgroundColor = style.codeFenceBackgroundColor
+		if (codeFenceBorderColor != style.codeFenceBorderColor) codeFenceBorderColor = style.codeFenceBorderColor
+		if (tableBorderColor != style.tableBorderColor) tableBorderColor = style.tableBorderColor
+		if (tableHeaderBackgroundColor != style.tableHeaderBackgroundColor) tableHeaderBackgroundColor = style.tableHeaderBackgroundColor
+		if (contentWidthPx <= 1f || boundMeasurer == null) return
+
+		val targetSize = Size(contentWidthPx, Float.MAX_VALUE / 2)
+		val widthChanged = viewportSize.width != targetSize.width
+		if (viewportSize != targetSize) {
+			viewportSize = targetSize
+		}
+		if (layoutInputsChanged || widthChanged || !rowsAreCurrent(contentWidthPx)) {
+			invalidateLayoutInputs()
+			updateBookKeeping(LayoutUpdate.Full)
+		}
+	}
+
+	/**
+	 * Synchronously shapes the document for read-only rendering at [contentWidthPx] using
+	 * [style], [density], and optionally [measurer]. Useful for pre-laying out cached
+	 * preview states before a list item enters the viewport.
+	 */
+	fun layoutForReadOnly(
+		style: TextEditorStyle,
+		density: Density,
+		contentWidthPx: Float,
+		measurer: TextMeasurer? = null,
+	) {
+		prepareReadOnlyLayout(
+			style = style,
+			density = density,
+			contentWidthPx = contentWidthPx,
+			measurer = measurer,
+		)
+	}
 
 	/**
 	 * Returns the [CursorMetrics] (pixel position and line height) for the caret at
