@@ -150,34 +150,36 @@ internal class TableFactsWalk(private val spans: SpanIndex) : FactsWalk<TableCel
 	}
 }
 
-/** A cell's padding around its text, in dp: sideways and above and below. */
+/** A cell's default padding around its text, in dp: sideways and above and below. */
 internal const val CELL_PADDING_X_DP = 8f
 internal const val CELL_PADDING_Y_DP = 4f
 
-/** The pixels in a dp under [inputs], one when they have no density (a test's). */
-private fun LineInputs.dp(value: Float): Float = value * (density?.density ?: 1f)
-
 /** How wide a cell with [facts] lays its text out under [inputs]: its column's share, less its padding. */
-private fun cellTextWidth(facts: TableCellFacts, inputs: LineInputs): Float =
-	(inputs.width / facts.columns - 2 * inputs.dp(CELL_PADDING_X_DP)).coerceAtLeast(1f)
+private fun cellTextWidth(facts: TableCellFacts, inputs: LineInputs): Float {
+	val padX = inputs.tableCellHorizontalPadding.coerceAtLeast(0f)
+	return (inputs.width / facts.columns - 2 * padX).coerceAtLeast(1f)
+}
 
 /**
  * Where a cell with [facts] whose rows are [textHeight] tall sits under [inputs], before
  * its row's height is known: its column's share of the viewport, padded around its
- * text, in a band that is its table row, with the paragraph spacing after the table's
- * last row.
+ * text, in a band that is its table row, with vertical spacing above the header and
+ * paragraph/table spacing after the table's last row.
  */
 internal fun cellPlacement(facts: TableCellFacts, inputs: LineInputs, textHeight: Float): LinePlacement {
 	val boxWidth = inputs.width / facts.columns
 	val boxLeft = facts.cell.column * boxWidth
-	val padding = inputs.dp(CELL_PADDING_Y_DP)
+	val padX = inputs.tableCellHorizontalPadding.coerceAtLeast(0f)
+	val padY = inputs.tableCellVerticalPadding.coerceAtLeast(0f)
+	val tableSpacing = inputs.tableVerticalSpacing.coerceAtLeast(0f)
 	return LinePlacement(
 		boxLeft = boxLeft,
 		boxWidth = boxWidth,
-		textLeft = boxLeft + inputs.dp(CELL_PADDING_X_DP),
-		padding = padding,
-		bandHeight = textHeight + 2 * padding,
-		spaceAfter = if (facts.lastRow) inputs.paragraphSpacing else 0f,
+		textLeft = boxLeft + padX,
+		padding = padY,
+		bandHeight = textHeight + 2 * padY,
+		spaceBefore = if (facts.isHeader) tableSpacing else 0f,
+		spaceAfter = if (facts.lastRow) inputs.paragraphSpacing + tableSpacing else 0f,
 		startsBand = facts.rowStart,
 		endsBand = facts.rowEnd,
 	)

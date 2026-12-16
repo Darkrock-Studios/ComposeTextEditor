@@ -60,10 +60,9 @@ internal class LineLayout(
 	/**
 	 * How far the line moves the lines after it down: its [height], or for a placed line
 	 * nothing until the last of its band, which moves them by the band's height and the
-	 * space after it.
+	 * space before and after it.
 	 */
-	val advance: Float get() = placement?.let { if (it.endsBand) it.bandHeight + it.spaceAfter else 0f } ?: height
-
+	val advance: Float get() = placement?.let { if (it.endsBand) it.spaceBefore + it.bandHeight + it.spaceAfter else 0f } ?: height
 	/** The facts a style draws by, as each of the line's rows hands them out, read once. */
 	val orderedListNumber: Int? = facts[OrderedListKind]?.number
 	val codeFenceBoundary: CodeFenceBoundary? = facts[CodeFenceKind]
@@ -262,8 +261,11 @@ internal class LineInputs(
 	val softWrap: Boolean,
 	val viewportHeight: Float,
 	val imageSize: ImageBlockSize,
+	val codeFenceVerticalSpacing: Float = 0f,
+	val tableCellHorizontalPadding: Float = CELL_PADDING_X_DP,
+	val tableCellVerticalPadding: Float = CELL_PADDING_Y_DP,
+	val tableVerticalSpacing: Float = 0f,
 )
-
 /**
  * The laid-out rows ([TextEditorState.lineOffsets]): one [LineLayout] per logical
  * line, chunked like the line list, with each chunk's first line, first row and top in a
@@ -370,7 +372,8 @@ internal class RowList private constructor(
 			val rowEnd = layout.rowEnds[row]
 			val onLine = spans.spansOn(line)
 			val rowSpans = if (onLine.isEmpty()) onLine else onLine.filter { it.intersectsRow(line, rowStart, rowEnd) }
-			val textTop = lineTop + layout.spaceBefore
+			val boxTop = lineTop + (layout.placement?.spaceBefore ?: 0f)
+			val textTop = boxTop + layout.spaceBefore
 			LineWrap(
 				line = line,
 				wrapStartsAtIndex = rowStart,
@@ -384,10 +387,9 @@ internal class RowList private constructor(
 				orderedListNumber = layout.orderedListNumber,
 				codeFenceBoundary = layout.codeFenceBoundary,
 				box = layout.placement?.let {
-					LineBox(it.boxLeft, lineTop.toFloat(), it.boxWidth, it.bandHeight, it.startsBand, it.endsBand)
+					LineBox(it.boxLeft, boxTop.toFloat(), it.boxWidth, it.bandHeight, it.startsBand, it.endsBand)
 				},
 				tableCell = layout.tableCellPlace,
-				spaceBefore = layout.spaceBefore,
 				spaceAfter = layout.spaceAfter,
 				blockFacts = layout.facts,
 			)
@@ -444,16 +446,16 @@ internal class RowList private constructor(
 
 	/** Row [index]'s band top, the same float [get] gives its `LineWrap.bandTop`. */
 	private fun rowTopOf(index: Int): Float = at(index) { _, layout, row, lineTop ->
-		if (layout.placement != null) lineTop.toFloat() else (lineTop + layout.spaceBefore + layout.rowTops[row]).toFloat()
+		val placement = layout.placement
+		if (placement != null) (lineTop + placement.spaceBefore).toFloat() else (lineTop + layout.spaceBefore + layout.rowTops[row]).toFloat()
 	}
 
 	/** Row [index]'s band bottom, as `LineWrap.bandBottom` reads it. */
 	private fun rowBottomOf(index: Int): Float = at(index) { _, layout, row, lineTop ->
 		val placement = layout.placement
-		if (placement != null) lineTop.toFloat() + placement.bandHeight
+		if (placement != null) (lineTop + placement.spaceBefore).toFloat() + placement.bandHeight
 		else (lineTop + layout.spaceBefore + layout.rowTops[row]).toFloat() + (layout.blockHeight(row) ?: layout.layout.multiParagraph.getLineHeight(row))
 	}
-
 	/**
 	 * This list with the layouts of lines `[from, to)` replaced by [replacement], laid out
 	 * against the revision whose span index is [spans]. Shares the chunks it does not
@@ -532,6 +534,7 @@ internal data class LinePlacement(
 	/** The space inside the box above and below the line's rows. */
 	val padding: Float,
 	val bandHeight: Float,
+	val spaceBefore: Float = 0f,
 	val spaceAfter: Float,
 	val startsBand: Boolean,
 	val endsBand: Boolean,

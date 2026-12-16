@@ -131,6 +131,27 @@ class TableLayoutTest {
 	}
 
 	@Test
+	fun `custom table cell padding and vertical spacing adjust box geometry and advance`() {
+		val state = editor("before\n|0| a\n|1| b\n|0| c\n|1| d\nafter").apply {
+			tableCellHorizontalPadding = 16.dp
+			tableCellVerticalPadding = 12.dp
+			tableVerticalSpacing = 8.dp
+		}
+		val before = state.rowsOf(0).single()
+		val headerA = state.rowsOf(1).single()
+		val headerB = state.rowsOf(2).single()
+		val bodyC = state.rowsOf(3).single()
+		val after = state.rowsOf(5).single()
+
+		assertEquals(16f, headerA.offset.x)
+		assertEquals(width / 2 + 16f, headerB.offset.x)
+		assertEquals(before.bandBottom + 8f, headerA.box!!.top, 1e-3f)
+		assertEquals(headerA.box!!.top + 12f, headerA.offset.y, 1e-3f)
+		assertEquals(headerA.box!!.top + headerA.box!!.height, bodyC.box!!.top, 1e-3f)
+		assertEquals(bodyC.box!!.top + bodyC.box!!.height + 8f, after.offset.y, 1e-3f)
+	}
+
+	@Test
 	fun `up and down move between table rows in the caret's column`() {
 		val state = editor("above\n|0| $long\n|1| b\n|0| c\n|1| d\nbelow")
 		val d = state.rowsOf(4).single()
