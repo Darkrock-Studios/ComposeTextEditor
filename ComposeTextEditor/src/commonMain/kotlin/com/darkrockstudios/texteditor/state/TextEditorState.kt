@@ -229,6 +229,41 @@ class TextEditorState private constructor(
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
 		}
+	var codeFenceVerticalSpacing: Dp = 0.dp
+		internal set(value) {
+			if (field != value) {
+				field = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	var tableCellHorizontalPadding: Dp = 8.dp
+		internal set(value) {
+			if (field != value) {
+				field = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	var tableCellVerticalPadding: Dp = 4.dp
+		internal set(value) {
+			if (field != value) {
+				field = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	var tableVerticalSpacing: Dp = 0.dp
+		internal set(value) {
+			if (field != value) {
+				field = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
 
 	private var wraps by mutableStateOf(true)
 
@@ -381,9 +416,19 @@ class TextEditorState private constructor(
 		internal set
 	var codeFenceBorderColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
+	var codeFenceCornerRadius: Dp by mutableStateOf(0.dp)
+		internal set
+	var codeFenceBorderWidth: Dp by mutableStateOf(1.dp)
+		internal set
 	var tableBorderColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
+	var tableBorderWidth: Dp by mutableStateOf(1.dp)
+		internal set
+	var tableCornerRadius: Dp by mutableStateOf(0.dp)
+		internal set
 	var tableHeaderBackgroundColor: Color by mutableStateOf(Color.Unspecified)
+		internal set
+	var tableCellBackgroundColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
 
 	/**
@@ -2390,7 +2435,18 @@ class TextEditorState private constructor(
 	}
 
 	/** The inputs of one pass besides the shaping: density, viewport, the paragraph spacing in pixels, the wrapping and the image bounds. */
-	private fun lineInputs() = LineInputs(density, viewportSize.width, density?.run { paragraphSpacing.toPx() } ?: 0f, softWrap, viewportSize.height, imageSize)
+	private fun lineInputs() = LineInputs(
+		density = density,
+		width = viewportSize.width,
+		paragraphSpacing = density?.run { paragraphSpacing.toPx() } ?: 0f,
+		softWrap = softWrap,
+		viewportHeight = viewportSize.height,
+		imageSize = imageSize,
+		codeFenceVerticalSpacing = density?.run { codeFenceVerticalSpacing.toPx() } ?: 0f,
+		tableCellHorizontalPadding = density?.run { tableCellHorizontalPadding.toPx() } ?: tableCellHorizontalPadding.value,
+		tableCellVerticalPadding = density?.run { tableCellVerticalPadding.toPx() } ?: tableCellVerticalPadding.value,
+		tableVerticalSpacing = density?.run { tableVerticalSpacing.toPx() } ?: 0f,
+	)
 
 	/**
 	 * A long document's pass without the shaping: every line gets a provisional layout

@@ -1,15 +1,19 @@
 package com.darkrockstudios.texteditor.richstyle
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.darkrockstudios.texteditor.LineWrap
 import com.darkrockstudios.texteditor.LineBox
 import com.darkrockstudios.texteditor.state.TextEditorState
@@ -52,7 +56,7 @@ class TableCellSpanStyle private constructor(
 
 	override val inlineOnly: Boolean get() = true
 
-	/** The header row's fill, behind the text, from the cell's first row over its whole box. */
+	/** The cell's background fill, behind the text, from the cell's first row over its whole box. */
 	override fun DrawScope.drawBackground(
 		layoutResult: TextLayoutResult,
 		lineWrap: LineWrap,
@@ -60,9 +64,39 @@ class TableCellSpanStyle private constructor(
 		state: TextEditorState,
 	) {
 		val box = lineWrap.box ?: return
-		if (lineWrap.virtualLineIndex != 0 || lineWrap.tableCell?.isHeader != true) return
-		val fill = if (state.tableHeaderBackgroundColor.isSpecified) state.tableHeaderBackgroundColor else Color.Gray.copy(alpha = 0.18f)
-		drawRect(fill, topLeft = box.topLeftIn(lineWrap), size = Size(box.width, box.height))
+		val cell = lineWrap.tableCell ?: return
+		if (lineWrap.virtualLineIndex != 0) return
+		val fill = if (cell.isHeader) {
+			if (state.tableHeaderBackgroundColor.isSpecified) state.tableHeaderBackgroundColor else Color.Gray.copy(alpha = 0.18f)
+		} else {
+			if (state.tableCellBackgroundColor.isSpecified) state.tableCellBackgroundColor else return
+		}
+		if (fill.alpha <= 0f) return
+		val origin = box.topLeftIn(lineWrap)
+		val radiusPx = state.tableCornerRadius.toPx().coerceAtLeast(0f)
+		val topLeftR = if (cell.isHeader && box.startsBand) radiusPx else 0f
+		val topRightR = if (cell.isHeader && box.endsBand) radiusPx else 0f
+		val bottomRightR = if (cell.isLastRow && box.endsBand) radiusPx else 0f
+		val bottomLeftR = if (cell.isLastRow && box.startsBand) radiusPx else 0f
+		if (topLeftR <= 0f && topRightR <= 0f && bottomRightR <= 0f && bottomLeftR <= 0f) {
+			drawRect(fill, topLeft = origin, size = Size(box.width, box.height))
+		} else {
+			val maxX = if (box.startsBand && box.endsBand) box.width / 2f else box.width
+			val maxY = if (cell.isHeader && cell.isLastRow) box.height / 2f else box.height
+			val maxR = minOf(maxX, maxY).coerceAtLeast(0f)
+			val path = Path().apply {
+				addRoundRect(
+					RoundRect(
+						rect = Rect(origin.x, origin.y, origin.x + box.width, origin.y + box.height),
+						topLeft = CornerRadius(minOf(topLeftR, maxR)),
+						topRight = CornerRadius(minOf(topRightR, maxR)),
+						bottomRight = CornerRadius(minOf(bottomRightR, maxR)),
+						bottomLeft = CornerRadius(minOf(bottomLeftR, maxR)),
+					)
+				)
+			}
+			drawPath(path = path, color = fill)
+		}
 	}
 
 	/**
@@ -78,20 +112,109 @@ class TableCellSpanStyle private constructor(
 		val box = lineWrap.box ?: return
 		val cell = lineWrap.tableCell ?: return
 		if (lineWrap.virtualLineIndex != 0) return
+		val stroke = state.tableBorderWidth.toPx()
+		if (stroke <= 0f) return
 		val color = if (state.tableBorderColor.isSpecified) state.tableBorderColor else Color.Gray.copy(alpha = 0.55f)
-		val stroke = BORDER_WIDTH_DP.dp.toPx()
+		if (color.alpha <= 0f) return
 		val origin = box.topLeftIn(lineWrap)
-		drawRect(color, origin, Size(box.width, stroke))
-		drawRect(color, origin, Size(stroke, box.height))
-		if (box.endsBand) drawRect(color, Offset(origin.x + box.width - stroke, origin.y), Size(stroke, box.height))
-		if (cell.isLastRow) drawRect(color, Offset(origin.x, origin.y + box.height - stroke), Size(box.width, stroke))
+		val radiusPx = state.tableCornerRadius.toPx().coerceAtLeast(0f)
+		val topLeftR = if (cell.isHeader && box.startsBand) radiusPx else 0f
+		val topRightR = if (cell.isHeader && box.endsBand) radiusPx else 0f
+		val bottomRightR = if (cell.isLastRow && box.endsBand) radiusPx else 0f
+		val bottomLeftR = if (cell.isLastRow && box.startsBand) radiusPx else 0f
+
+		if (topLeftR <= 0f && topRightR <= 0f && bottomRightR <= 0f && bottomLeftR <= 0f) {
+			drawRect(color, origin, Size(box.width, stroke))
+			drawRect(color, origin, Size(stroke, box.height))
+			if (box.endsBand) drawRect(color, Offset(origin.x + box.width - stroke, origin.y), Size(stroke, box.height))
+			if (cell.isLastRow) drawRect(color, Offset(origin.x, origin.y + box.height - stroke), Size(box.width, stroke))
+		} else {
+			val half = stroke / 2f
+			val left = origin.x
+			val top = origin.y
+			val right = origin.x + box.width
+			val bottom = origin.y + box.height
+			val maxX = if (box.startsBand && box.endsBand) (box.width - stroke) / 2f else (box.width - stroke)
+			val maxY = if (cell.isHeader && cell.isLastRow) (box.height - stroke) / 2f else (box.height - stroke)
+			val maxR = minOf(maxX, maxY).coerceAtLeast(0f)
+			val rTL = minOf((topLeftR - half).coerceAtLeast(0f), maxR)
+			val rTR = minOf((topRightR - half).coerceAtLeast(0f), maxR)
+			val rBR = minOf((bottomRightR - half).coerceAtLeast(0f), maxR)
+			val rBL = minOf((bottomLeftR - half).coerceAtLeast(0f), maxR)
+			val strokeStyle = Stroke(width = stroke)
+
+			// Top edge
+			val topStart = left + if (rTL > 0f) half + rTL else 0f
+			val topEnd = right - if (rTR > 0f) half + rTR else 0f
+			if (topEnd > topStart) {
+				drawRect(color, Offset(topStart, top), Size(topEnd - topStart, stroke))
+			}
+			// Left edge
+			val leftStart = top + if (rTL > 0f) half + rTL else 0f
+			val leftEnd = bottom - if (rBL > 0f) half + rBL else 0f
+			if (leftEnd > leftStart) {
+				drawRect(color, Offset(left, leftStart), Size(stroke, leftEnd - leftStart))
+			}
+			// Right edge (only on last column)
+			if (box.endsBand) {
+				val rightStart = top + if (rTR > 0f) half + rTR else 0f
+				val rightEnd = bottom - if (rBR > 0f) half + rBR else 0f
+				if (rightEnd > rightStart) {
+					drawRect(color, Offset(right - stroke, rightStart), Size(stroke, rightEnd - rightStart))
+				}
+			}
+			// Bottom edge (only on last row)
+			if (cell.isLastRow) {
+				val bottomStart = left + if (rBL > 0f) half + rBL else 0f
+				val bottomEnd = right - if (rBR > 0f) half + rBR else 0f
+				if (bottomEnd > bottomStart) {
+					drawRect(color, Offset(bottomStart, bottom - stroke), Size(bottomEnd - bottomStart, stroke))
+				}
+			}
+
+			// Outer corner arcs
+			if (rTL > 0f) {
+				val cx = left + half
+				val cy = top + half
+				drawPath(
+					Path().apply { arcTo(Rect(cx, cy, cx + 2f * rTL, cy + 2f * rTL), 180f, 90f, true) },
+					color = color,
+					style = strokeStyle,
+				)
+			}
+			if (rTR > 0f) {
+				val cx = right - half - 2f * rTR
+				val cy = top + half
+				drawPath(
+					Path().apply { arcTo(Rect(cx, cy, cx + 2f * rTR, cy + 2f * rTR), 270f, 90f, true) },
+					color = color,
+					style = strokeStyle,
+				)
+			}
+			if (rBR > 0f) {
+				val cx = right - half - 2f * rBR
+				val cy = bottom - half - 2f * rBR
+				drawPath(
+					Path().apply { arcTo(Rect(cx, cy, cx + 2f * rBR, cy + 2f * rBR), 0f, 90f, true) },
+					color = color,
+					style = strokeStyle,
+				)
+			}
+			if (rBL > 0f) {
+				val cx = left + half
+				val cy = bottom - half - 2f * rBL
+				drawPath(
+					Path().apply { arcTo(Rect(cx, cy, cx + 2f * rBL, cy + 2f * rBL), 90f, 90f, true) },
+					color = color,
+					style = strokeStyle,
+				)
+			}
+		}
 	}
 
 	override fun toString(): String = "TableCellSpanStyle(column=$column, alignment=$alignment)"
 
 	companion object {
-		private const val BORDER_WIDTH_DP = 1f
-
 		private val CELLS: List<List<TableCellSpanStyle>> = List(MAX_TABLE_COLUMNS) { column ->
 			TableAlignment.entries.map { TableCellSpanStyle(column, it) }
 		}

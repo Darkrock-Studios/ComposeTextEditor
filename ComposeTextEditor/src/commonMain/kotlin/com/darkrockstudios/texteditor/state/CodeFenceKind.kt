@@ -26,6 +26,14 @@ internal object CodeFenceKind : BlockKind<CodeFenceBoundary> {
 	/** A fence line's edges change with the line before it. */
 	override fun walkStart(spans: SpanIndex, line: Int): Int = (line - 1).coerceAtLeast(0)
 
+	override fun spacing(facts: CodeFenceBoundary, inputs: LineInputs): LineSpacing? {
+		val vertical = inputs.codeFenceVerticalSpacing.coerceAtLeast(0f)
+		if (vertical <= 0f) return null
+		val before = if (facts == CodeFenceBoundary.First || facts == CodeFenceBoundary.Only) vertical else 0f
+		val after = if (facts == CodeFenceBoundary.Last || facts == CodeFenceBoundary.Only) vertical else 0f
+		return if (before == 0f && after == 0f) null else LineSpacing(before, after)
+	}
+
 	override fun repair(snapshot: DocumentSnapshot, config: RichTextStyles, changed: IntRange, spansChanged: Boolean): DocumentSnapshot =
 		if (spansChanged) repairFenceLanguages(snapshot, changed) else snapshot
 
