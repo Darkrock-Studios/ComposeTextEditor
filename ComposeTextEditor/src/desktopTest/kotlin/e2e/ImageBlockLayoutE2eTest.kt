@@ -65,6 +65,26 @@ class ImageBlockLayoutE2eTest {
 		readOnlyViewLoadsImage(insertBeforeFirstLayout = true)
 
 	@Test
+	fun `a read-only view lays out again when an image pre-populated in a host state loads`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val provider = InMemoryImageProvider().apply { loading("img") }
+			val state = TextEditorState(AnnotatedString("below")).apply {
+				insertImageBlock(provider)
+			}
+			setContent {
+				RichTextView(state = state, modifier = Modifier.width(400.dp).testTag("view"))
+			}
+			waitForIdle()
+			assertEquals(200f, state.imageRowHeight(), "the loading placeholder's height")
+
+			provider.put("img", ImageBitmap(200, 100))
+			waitForIdle()
+
+			assertEquals(100f, state.imageRowHeight())
+			assertEquals(100f, state.lineOffsets.first { it.line == 1 }.offset.y, "the text below starts under the image")
+		}
+
+	@Test
 	fun `the editor's image bounds resize a loaded image`() = editorUiTest(
 		initialText = AnnotatedString("below"),
 	) {

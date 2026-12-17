@@ -89,11 +89,17 @@ fun RichTextView(
 		SemanticsDocument(state, canvasPlacement, if (hasLinkClick) { url -> currentOnLinkClick?.invoke(url) } else null)
 	}
 
-	// Only observe block heights when the document actually contains block spans (e.g. inline images)
+	// Sync density before RelayoutBlocksOnHeightChange starts (and keep observing it
+	// snapshot-reactively), while only launching the block watcher when block spans exist.
 	val hasBlockSpans = remember(state, state.revision) {
 		state.richSpanManager.getAllRichSpans().any { it.style is com.darkrockstudios.texteditor.richstyle.BlockSpanStyle }
 	}
 	if (hasBlockSpans) {
+		val density = LocalDensity.current
+		DisposableEffect(state, density) {
+			state.density = density
+			onDispose {}
+		}
 		RelayoutBlocksOnHeightChange(state)
 	}
 

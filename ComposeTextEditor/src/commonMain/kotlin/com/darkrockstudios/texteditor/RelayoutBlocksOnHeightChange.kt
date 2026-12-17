@@ -21,7 +21,8 @@ internal fun RelayoutBlocksOnHeightChange(state: TextEditorState) {
 			// The spans are not snapshot state: the revision is read so a block an edit
 			// adds is watched from then on, not only those present at the last change.
 			state.revision
-			// Not snapshot state: SyncStyleToState sets it before this first runs.
+			// Snapshot-backed: if the effect runs before the first measure pass sets density,
+			// this re-triggers as soon as density is populated and subscribes to block heights.
 			val d = state.density ?: return@snapshotFlow emptyList<Float>()
 			state.richSpanManager.getAllRichSpans().mapNotNull { span ->
 				(span.style as? BlockSpanStyle)?.blockHeight(d, state.viewportSize, state.imageSize)
