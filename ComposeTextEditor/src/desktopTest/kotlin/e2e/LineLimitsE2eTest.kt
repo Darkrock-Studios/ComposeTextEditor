@@ -243,4 +243,120 @@ class LineLimitsE2eTest {
 				"inserting a newline at the end should scroll outer container to the bottom",
 			)
 		}
+
+	@Test
+	fun `switching from bounded MultiLine to unbounded MultiLine keeps focus`() = runComposeUiTest {
+		lateinit var state: TextEditorState
+		val focusRequester = FocusRequester()
+		var limits by mutableStateOf<EditorLineLimits>(EditorLineLimits.MultiLine(maxLines = 3))
+		setContent {
+			state = rememberTextEditorState(AnnotatedString("one\ntwo\nthree\nfour\nfive"))
+			val outerScroll = rememberScrollState()
+			Box(modifier = Modifier.width(300.dp).height(180.dp)) {
+				Column(modifier = Modifier.verticalScroll(outerScroll)) {
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(focusRequester),
+						lineLimits = limits,
+					)
+				}
+			}
+		}
+		waitForIdle()
+		runOnIdle { focusRequester.requestFocus() }
+		waitForIdle()
+		assertTrue(state.hasFocus, "editor should be focused before switching lineLimits")
+
+		limits = EditorLineLimits.MultiLine()
+		waitForIdle()
+		assertTrue(state.hasFocus, "switching to unbounded MultiLine should keep focus mounted")
+	}
+
+	@Test
+	fun `stacked editors sharing one state only bring the focused editor's caret into view`() = runComposeUiTest {
+		lateinit var state: TextEditorState
+		lateinit var outerScroll: ScrollState
+		val topFocus = FocusRequester()
+		val bottomFocus = FocusRequester()
+		setContent {
+			state = rememberTextEditorState(AnnotatedString((1..12).joinToString("\n") { "line $it" }))
+			outerScroll = rememberScrollState()
+			Box(modifier = Modifier.width(300.dp).height(160.dp)) {
+				Column(modifier = Modifier.verticalScroll(outerScroll)) {
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(topFocus)
+							.testTag("top"),
+						lineLimits = EditorLineLimits.MultiLine(),
+					)
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(bottomFocus)
+							.testTag("bottom"),
+						lineLimits = EditorLineLimits.MultiLine(),
+					)
+				}
+			}
+		}
+		waitForIdle()
+		runOnIdle {
+			topFocus.requestFocus()
+			state.cursor.updatePosition(CharLineOffset(0, 0))
+		}
+		waitForIdle()
+		runOnIdle { state.insertStringAtCursor("x") }
+		waitForIdle()
+		assertEquals(
+			0,
+			outerScroll.value,
+			"editing the focused top editor must not scroll down to the unfocused bottom editor",
+		)
+	}
+
+	@Test
+	fun `an unbounded softWrap-off MultiLine editor does not leak internal vertical scroll from the horizontal scrollbar`() =
+		runComposeUiTest {
+			lateinit var state: TextEditorState
+			val focusRequester = FocusRequester()
+			val wide = "word ".repeat(80).trimEnd()
+			setContent {
+				state = rememberTextEditorState(AnnotatedString("$wide\n$wide"))
+				val outerScroll = rememberScrollState()
+				Box(modifier = Modifier.width(240.dp).height(180.dp)) {
+					Column(modifier = Modifier.verticalScroll(outerScroll)) {
+						BasicTextEditor(
+							state = state,
+							modifier = Modifier
+								.width(240.dp)
+								.focusRequester(focusRequester),
+							softWrap = false,
+							lineLimits = EditorLineLimits.MultiLine(),
+						)
+					}
+				}
+			}
+			waitForIdle()
+			runOnIdle {
+				focusRequester.requestFocus()
+				state.cursor.updatePosition(CharLineOffset(1, 0))
+			}
+			waitForIdle()
+			assertTrue(state.horizontalScrollState.maxValue > 0, "wide unwrapped text should have horizontal scroll")
+			assertEquals(
+				0,
+				state.scrollState.maxValue - state.scrollState.minValue,
+				"horizontal scrollbar should not leave an internal vertical scroll range in external-scroll mode",
+			)
+			assertEquals(
+				state.scrollState.minValue,
+				state.scrollState.value,
+				"internal vertical scroll offset must remain at minValue",
+			)
+		}
 }

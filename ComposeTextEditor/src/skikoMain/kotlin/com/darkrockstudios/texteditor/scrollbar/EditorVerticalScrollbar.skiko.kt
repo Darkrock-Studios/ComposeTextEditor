@@ -56,18 +56,21 @@ internal class TextEditorScrollbarAdapter(
 internal fun EditorWithVerticalScrollbar(
 	modifier: Modifier,
 	scrollState: TextEditorScrollState,
+	showScrollbar: Boolean = true,
 	content: @Composable (modifier: Modifier) -> Unit,
 ) {
 	val adapter = remember(scrollState) { TextEditorScrollbarAdapter(scrollState) }
 	Row(modifier = modifier) {
 		content(Modifier.weight(1f))
-		VerticalScrollbar(
-			adapter = adapter,
-			modifier = Modifier
-				.fillMaxHeight()
-				.scrollable(scrollState, Orientation.Vertical),
-			style = themedScrollbarStyle(),
-		)
+		if (showScrollbar) {
+			VerticalScrollbar(
+				adapter = adapter,
+				modifier = Modifier
+					.fillMaxHeight()
+					.scrollable(scrollState, Orientation.Vertical),
+				style = themedScrollbarStyle(),
+			)
+		}
 	}
 }
 

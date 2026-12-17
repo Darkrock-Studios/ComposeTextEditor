@@ -16,18 +16,27 @@ actual fun TextEditorScrollbar(
 	modifier: Modifier,
 	scrollState: TextEditorScrollState,
 	content: @Composable (modifier: Modifier) -> Unit
+) = EditorVerticalScrollbarContainer(modifier, scrollState, showScrollbar = true, content)
+
+@Composable
+internal actual fun EditorVerticalScrollbarContainer(
+	modifier: Modifier,
+	scrollState: TextEditorScrollState,
+	showScrollbar: Boolean,
+	content: @Composable (modifier: Modifier) -> Unit,
 ) {
 	Box(modifier = modifier) {
 		content(Modifier)
 
-		ScrollIndicator(
-			scrollState = scrollState,
-			thumbColor = Color.Gray.copy(alpha = 0.5f),
-			width = 3.dp,
-		)
+		if (showScrollbar) {
+			ScrollIndicator(
+				scrollState = scrollState,
+				thumbColor = Color.Gray.copy(alpha = 0.5f),
+				width = 3.dp,
+			)
+		}
 	}
 }
-
 /** The same thumb along the bottom edge for a sideways scroll, as a native scroll view shows one. */
 @Composable
 internal actual fun EditorHorizontalScrollbar(scrollState: TextEditorScrollState, modifier: Modifier) =

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -77,8 +79,8 @@ import com.darkrockstudios.texteditor.input.placeCaretForHandwriting
 import com.darkrockstudios.texteditor.input.stylusHandwriting
 import com.darkrockstudios.texteditor.state.LocalImeInsets
 import com.darkrockstudios.texteditor.richstyle.RichSpan
+import com.darkrockstudios.texteditor.scrollbar.EditorVerticalScrollbarContainer
 import com.darkrockstudios.texteditor.scrollbar.EditorHorizontalScrollbar
-import com.darkrockstudios.texteditor.scrollbar.TextEditorScrollbar
 import com.darkrockstudios.texteditor.state.LendComposition
 import com.darkrockstudios.texteditor.state.SpanClickType
 import com.darkrockstudios.texteditor.state.TextEditorState
@@ -191,6 +193,7 @@ fun BasicTextEditor(
 
 	// The platform's own: a stretch on Android, Compose's bounce on iOS, none on desktop.
 	val overscrollEffect = rememberOverscrollEffect()
+	val isThisEditorFocused by interactionSource.collectIsFocusedAsState()
 
 	val singleLine = lineLimits == EditorLineLimits.SingleLine
 	val inputModifierElement = remember(state, clipboard, editable, keyBindings, singleLine) {
@@ -219,8 +222,10 @@ fun BasicTextEditor(
 	}
 	val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
 	val bottomPaddingPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
-	val verticalPaddingPx = topPaddingPx + bottomPaddingPx
+	var horizontalScrollbarHeightPx by remember { mutableIntStateOf(0) }
 	var externalVerticalScroll by remember { mutableStateOf(false) }
+	val effectiveBottomPaddingPx = bottomPaddingPx + if (externalVerticalScroll) horizontalScrollbarHeightPx else 0
+	val verticalPaddingPx = topPaddingPx + effectiveBottomPaddingPx
 	val lineLimitsModifier = remember(lineLimits, verticalPaddingPx, rowHeightPx, contentHeightPx) {
 		Modifier.editorLineLimits(
 			limits = lineLimits,
@@ -349,32 +354,45 @@ fun BasicTextEditor(
 		if (!enabled) state.selector.hideCaretHandle()
 	}
 
-	LaunchedEffect(state, externalVerticalScroll) {
+	LaunchedEffect(state, externalVerticalScroll, horizontalScrollbarHeightPx) {
 		if (externalVerticalScroll) {
 			state.scrollManager.obscuredBottomPx = 0
+			state.scrollManager.scrollbarBottomPx = 0
 			state.scrollState.scrollTo(state.scrollState.minValue)
+		} else {
+			state.scrollManager.scrollbarBottomPx = horizontalScrollbarHeightPx
 		}
 	}
 
+	val currentFocused by rememberUpdatedState(isThisEditorFocused)
+
 	// When hosted inside an outer vertical scroll container (unbounded height), forward
-	// focused caret movements and edits via BringIntoViewRequester so the outer container
-	// scrolls to follow the caret after layout settles.
-	LaunchedEffect(state, bringIntoViewRequester, externalVerticalScroll, enabled, topPaddingPx, bottomPaddingPx, rowHeightPx) {
+	// focused caret movements, edits, and async layout settling via BringIntoViewRequester
+	// so the outer container scrolls to follow this editor's caret after layout settles.
+	LaunchedEffect(state, bringIntoViewRequester, externalVerticalScroll, enabled, topPaddingPx, effectiveBottomPaddingPx, rowHeightPx) {
 		if (!enabled || !externalVerticalScroll) return@LaunchedEffect
 		merge(
 			snapshotFlow {
-				if (!state.hasFocus) null else Triple(state.cursorPosition, state.cursor.affinity, state.revision)
+				if (!currentFocused) {
+					null
+				} else {
+					val pos = state.cursorPosition
+					val affinity = state.cursor.affinity
+					// Reading lineOffsets lets async settle slices re-trigger when rows above the caret move.
+					val caretY = state.getPositionForOffset(pos, affinity).position.y
+					listOf(pos, affinity, state.revision, caretY)
+				}
 			},
 			state.editOperations,
 		).collectLatest {
-			if (!state.hasFocus) return@collectLatest
+			if (!currentFocused) return@collectLatest
 			// Wait for layout passes (editor height growth -> outer ScrollState.maxValue update).
 			withFrameNanos { }
 			withFrameNanos { }
-			if (!state.hasFocus) return@collectLatest
+			if (!currentFocused) return@collectLatest
 			val metrics = state.getPositionForOffset(state.cursorPosition, state.cursor.affinity)
 			val caretHeight = metrics.height.takeIf { it > 0f } ?: rowHeightPx
-			val extraBottomMargin = maxOf(bottomPaddingPx.toFloat(), caretHeight * 0.5f)
+			val extraBottomMargin = maxOf(effectiveBottomPaddingPx.toFloat(), caretHeight * 0.5f)
 			val caretTop = (metrics.position.y - topPaddingPx.toFloat()).coerceAtLeast(0f)
 			val caretBottom = ceil(metrics.position.y + caretHeight + extraBottomMargin)
 			val caretX = metrics.position.x.coerceAtLeast(0f)
@@ -388,7 +406,6 @@ fun BasicTextEditor(
 			)
 		}
 	}
-
 	RelayoutBlocksOnHeightChange(state)
 
 	TextEditorContextMenuProvider(
@@ -530,23 +547,23 @@ fun BasicTextEditor(
 							.align(Alignment.BottomStart)
 							.padding(horizontalPadding)
 							.fillMaxWidth()
-							.onSizeChanged { state.scrollManager.scrollbarBottomPx = it.height },
+							.onSizeChanged { horizontalScrollbarHeightPx = it.height },
 					)
-					DisposableEffect(state) { onDispose { state.scrollManager.scrollbarBottomPx = 0 } }
+					DisposableEffect(state) {
+						onDispose {
+							horizontalScrollbarHeightPx = 0
+							state.scrollManager.scrollbarBottomPx = 0
+						}
+					}
 				}
 			}
 		}
-		if (externalVerticalScroll) {
-			Box(outerModifier) {
-				editorBody(Modifier.fillMaxSize())
-			}
-		} else {
-			TextEditorScrollbar(
-				modifier = outerModifier,
-				scrollState = state.scrollState,
-				content = editorBody,
-			)
-		}
+		EditorVerticalScrollbarContainer(
+			modifier = outerModifier,
+			scrollState = state.scrollState,
+			showScrollbar = !externalVerticalScroll,
+			content = editorBody,
+		)
 	}
 }
 
