@@ -222,16 +222,17 @@ fun BasicTextEditor(
 	}
 	val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
 	val bottomPaddingPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
+	val verticalPaddingPx = topPaddingPx + bottomPaddingPx
 	var horizontalScrollbarHeightPx by remember { mutableIntStateOf(0) }
 	var externalVerticalScroll by remember { mutableStateOf(false) }
 	val effectiveBottomPaddingPx = bottomPaddingPx + if (externalVerticalScroll) horizontalScrollbarHeightPx else 0
-	val verticalPaddingPx = topPaddingPx + effectiveBottomPaddingPx
-	val lineLimitsModifier = remember(lineLimits, verticalPaddingPx, rowHeightPx, contentHeightPx) {
+	val lineLimitsModifier = remember(lineLimits, verticalPaddingPx, horizontalScrollbarHeightPx, rowHeightPx, contentHeightPx) {
 		Modifier.editorLineLimits(
 			limits = lineLimits,
 			verticalPaddingPx = verticalPaddingPx,
 			rowHeightPx = rowHeightPx,
 			contentHeightPx = { contentHeightPx.value },
+			externalExtraBottomPx = horizontalScrollbarHeightPx,
 			onExternalVerticalScrollChange = { external ->
 				if (externalVerticalScroll != external) {
 					externalVerticalScroll = external

@@ -32,6 +32,8 @@ import com.darkrockstudios.texteditor.BasicTextEditor
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.EditorLineLimits
 import com.darkrockstudios.texteditor.state.TextEditorState
+import com.darkrockstudios.texteditor.MAX_FIXED_PX
+import com.darkrockstudios.texteditor.editorLineLimits
 import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -357,6 +359,40 @@ class LineLimitsE2eTest {
 				state.scrollState.minValue,
 				state.scrollState.value,
 				"internal vertical scroll offset must remain at minValue",
+			)
+		}
+
+	@Test
+	fun `editorLineLimits does not oscillate scroll mode near the height cap when externalExtraBottomPx is present`() =
+		runComposeUiTest {
+			val extraBottom = 16
+			// Content height sits within extraBottom of MAX_FIXED_PX: fits without extraBottom, exceeds with it.
+			val nearCapContentHeight = MAX_FIXED_PX - extraBottom / 2
+			val reportedModes = mutableListOf<Boolean>()
+			setContent {
+				val outerScroll = rememberScrollState()
+				Box(modifier = Modifier.width(200.dp).height(100.dp)) {
+					Column(modifier = Modifier.verticalScroll(outerScroll)) {
+						Box(
+							modifier = Modifier
+								.width(200.dp)
+								.editorLineLimits(
+									limits = EditorLineLimits.MultiLine(),
+									verticalPaddingPx = 0,
+									rowHeightPx = 20f,
+									contentHeightPx = { nearCapContentHeight },
+									externalExtraBottomPx = extraBottom,
+									onExternalVerticalScrollChange = { reportedModes += it },
+								)
+						)
+					}
+				}
+			}
+			waitForIdle()
+			assertTrue(reportedModes.isNotEmpty(), "expected layout pass to report scroll mode")
+			assertTrue(
+				reportedModes.all { !it },
+				"near-cap height with externalExtraBottomPx should settle cleanly to internal scroll without oscillating, reported=$reportedModes",
 			)
 		}
 }

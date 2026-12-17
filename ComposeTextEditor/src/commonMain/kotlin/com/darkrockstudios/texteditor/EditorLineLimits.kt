@@ -62,6 +62,7 @@ internal fun Modifier.editorLineLimits(
 	verticalPaddingPx: Int,
 	rowHeightPx: Float,
 	contentHeightPx: () -> Int,
+	externalExtraBottomPx: Int = 0,
 	onExternalVerticalScrollChange: ((Boolean) -> Unit)? = null,
 ): Modifier = when (limits) {
 	EditorLineLimits.Fill -> {
@@ -69,21 +70,26 @@ internal fun Modifier.editorLineLimits(
 		this
 	}
 	EditorLineLimits.SingleLine -> editorLineLimits(
-		EditorLineLimits.MultiLine(),
-		verticalPaddingPx,
-		rowHeightPx,
-		contentHeightPx,
-		onExternalVerticalScrollChange,
+		limits = EditorLineLimits.MultiLine(),
+		verticalPaddingPx = verticalPaddingPx,
+		rowHeightPx = rowHeightPx,
+		contentHeightPx = contentHeightPx,
+		externalExtraBottomPx = externalExtraBottomPx,
+		onExternalVerticalScrollChange = onExternalVerticalScrollChange,
 	)
 	is EditorLineLimits.MultiLine -> layout { measurable, constraints ->
 		val least = rows(rowHeightPx, limits.minLines)
 		val most = if (limits.maxLines == Int.MAX_VALUE) MAX_FIXED_PX else rows(rowHeightPx, limits.maxLines)
 		val measuredContentHeight = contentHeightPx()
-		val wanted = (measuredContentHeight.coerceIn(least, most) + verticalPaddingPx).coerceAtMost(MAX_FIXED_PX)
-		val height = constraints.constrainHeight(wanted)
+		val externalTotal = measuredContentHeight.toLong() + verticalPaddingPx + externalExtraBottomPx
 		val externallyScrolled = !constraints.hasBoundedHeight &&
 				limits.maxLines == Int.MAX_VALUE &&
-				measuredContentHeight + verticalPaddingPx <= height
+				externalTotal <= MAX_FIXED_PX.toLong()
+		val extraBottom = if (externallyScrolled) externalExtraBottomPx else 0
+		val wanted = (measuredContentHeight.coerceIn(least, most).toLong() + verticalPaddingPx + extraBottom)
+			.coerceAtMost(MAX_FIXED_PX.toLong())
+			.toInt()
+		val height = constraints.constrainHeight(wanted)
 		onExternalVerticalScrollChange?.invoke(externallyScrolled)
 		val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
 		layout(placeable.width, height) { placeable.place(0, 0) }
