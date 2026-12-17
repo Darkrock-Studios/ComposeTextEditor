@@ -4,19 +4,27 @@ package e2e
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.darkrockstudios.texteditor.BasicTextEditor
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.RichTextView
 import com.darkrockstudios.texteditor.TextEditorRange
+import com.darkrockstudios.texteditor.TextEditorStyle
 import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -117,4 +125,70 @@ class HostCreatedStateE2eTest {
 		assertTrue(state.scope.isActive)
 		assertTrue(state.lineOffsets.isNotEmpty())
 	}
+
+	@Test
+	fun `a read-only view measures its full content height on the first layout pass`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("Line 1\nLine 2\nLine 3\nLine 4"))
+			val observedHeights = mutableListOf<Int>()
+			setContent {
+				RichTextView(
+					state = state,
+					modifier = Modifier
+						.width(240.dp)
+						.onSizeChanged { observedHeights += it.height },
+				)
+			}
+			waitForIdle()
+			assertTrue(observedHeights.isNotEmpty(), "expected at least one layout measurement")
+			assertTrue(
+				observedHeights.first() > 0,
+				"first layout pass should already measure non-zero height, observed=$observedHeights",
+			)
+			assertEquals(
+				observedHeights.first(),
+				observedHeights.last(),
+				"height should not jump after the first frame, observed=$observedHeights",
+			)
+		}
+
+	@Test
+	fun `layoutForReadOnly invalidates stale rows even when called at a collapsed width`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("Line 1\nLine 2\nLine 3"))
+			val smallStyle = TextEditorStyle(textStyle = TextStyle(fontSize = 12.sp))
+			val largeStyle = TextEditorStyle(textStyle = TextStyle(fontSize = 28.sp))
+			setContent { RichTextView(state = state, style = smallStyle, modifier = Modifier.width(240.dp)) }
+			waitForIdle()
+			val smallBottom = state.lineOffsets.last().let { it.offset.y + it.textLayoutResult.size.height }
+
+			// Style changes while width is collapsed (<= 1f): shaping is deferred, but rows must be invalidated.
+			state.layoutForReadOnly(style = largeStyle, density = Density(1f), contentWidthPx = 1f)
+			// Subsequent layout at the original width with the new style must reshape instead of reusing smallStyle rows.
+			state.layoutForReadOnly(style = largeStyle, density = Density(1f), contentWidthPx = 240f)
+			val largeBottom = state.lineOffsets.last().let { it.offset.y + it.textLayoutResult.size.height }
+
+			assertTrue(
+				largeBottom > smallBottom,
+				"expected larger font style to reshape after collapsed-width update (small=$smallBottom, large=$largeBottom)",
+			)
+		}
+
+	@Test
+	fun `a borrowing editor reshapes when layout direction changes at the same size`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("hello"))
+			var direction by mutableStateOf(LayoutDirection.Ltr)
+			setContent {
+				CompositionLocalProvider(LocalLayoutDirection provides direction) {
+					BasicTextEditor(state = state, modifier = Modifier.size(240.dp, 120.dp))
+				}
+			}
+			waitForIdle()
+			assertEquals(LayoutDirection.Ltr, state.lineOffsets.first().textLayoutResult.layoutInput.layoutDirection)
+
+			direction = LayoutDirection.Rtl
+			waitForIdle()
+			assertEquals(LayoutDirection.Rtl, state.lineOffsets.first().textLayoutResult.layoutInput.layoutDirection)
+		}
 }
