@@ -4,6 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.LayoutDirection
+import com.darkrockstudios.texteditor.state.LocalImeInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +32,8 @@ import com.darkrockstudios.texteditor.BasicTextEditor
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.EditorLineLimits
 import com.darkrockstudios.texteditor.state.TextEditorState
+import com.darkrockstudios.texteditor.MAX_FIXED_PX
+import com.darkrockstudios.texteditor.editorLineLimits
 import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -162,4 +174,225 @@ class LineLimitsE2eTest {
 		val padding = with(Density(density.density)) { 10.dp.toPx().roundToInt() }
 		assertHeight(state.rowHeight().rows(2) + padding * 2)
 	}
+
+	@Test
+	fun `an unbounded multiline editor inside verticalScroll has no internal scroll under keyboard and brings caret into view on newline`() =
+		runComposeUiTest {
+			val initialLines = (1..30).joinToString("\n") { "line $it" }
+			lateinit var state: TextEditorState
+			lateinit var outerScroll: ScrollState
+			val focusRequester = FocusRequester()
+			var imeBottom by mutableStateOf(0)
+			val fakeIme = object : WindowInsets {
+				override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+				override fun getTop(density: Density) = 0
+				override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+				override fun getBottom(density: Density) = imeBottom
+			}
+
+			setContent {
+				state = rememberTextEditorState(AnnotatedString(initialLines))
+				outerScroll = rememberScrollState()
+				CompositionLocalProvider(LocalImeInsets provides fakeIme) {
+					Box(modifier = Modifier.width(300.dp).height(180.dp)) {
+						Column(modifier = Modifier.verticalScroll(outerScroll)) {
+							BasicTextEditor(
+								state = state,
+								modifier = Modifier
+									.width(300.dp)
+									.focusRequester(focusRequester)
+									.testTag("editor"),
+								contentPadding = PaddingValues(16.dp),
+								lineLimits = EditorLineLimits.MultiLine(),
+							)
+						}
+					}
+				}
+			}
+			waitForIdle()
+
+			// Simulate soft keyboard rising while editor is focused inside an outer verticalScroll.
+			runOnIdle {
+				focusRequester.requestFocus()
+				imeBottom = 200
+			}
+			waitForIdle()
+			assertEquals(0, state.scrollManager.obscuredBottomPx, "outer scroll container owns vertical scroll")
+			assertEquals(
+				0,
+				state.scrollState.maxValue - state.scrollState.minValue,
+				"editor should not create an internal vertical scroll range",
+			)
+
+			// Move cursor to the end and press Enter: outer scroll should follow the new line into view.
+			runOnIdle {
+				val lastLine = state.textLines.lastIndex
+				state.cursor.updatePosition(CharLineOffset(lastLine, state.textLines[lastLine].length))
+			}
+			waitForIdle()
+			val scrollBeforeNewline = outerScroll.value
+			assertTrue(scrollBeforeNewline > 0, "moving cursor to end should bring it into outer viewport")
+
+			runOnIdle { state.insertNewlineAtCursor() }
+			waitForIdle()
+			assertTrue(
+				outerScroll.value > scrollBeforeNewline,
+				"inserting a newline at the end should advance outerScroll (before=$scrollBeforeNewline, after=${outerScroll.value}, max=${outerScroll.maxValue})",
+			)
+			assertEquals(
+				outerScroll.maxValue,
+				outerScroll.value,
+				"inserting a newline at the end should scroll outer container to the bottom",
+			)
+		}
+
+	@Test
+	fun `switching from bounded MultiLine to unbounded MultiLine keeps focus`() = runComposeUiTest {
+		lateinit var state: TextEditorState
+		val focusRequester = FocusRequester()
+		var limits by mutableStateOf<EditorLineLimits>(EditorLineLimits.MultiLine(maxLines = 3))
+		setContent {
+			state = rememberTextEditorState(AnnotatedString("one\ntwo\nthree\nfour\nfive"))
+			val outerScroll = rememberScrollState()
+			Box(modifier = Modifier.width(300.dp).height(180.dp)) {
+				Column(modifier = Modifier.verticalScroll(outerScroll)) {
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(focusRequester),
+						lineLimits = limits,
+					)
+				}
+			}
+		}
+		waitForIdle()
+		runOnIdle { focusRequester.requestFocus() }
+		waitForIdle()
+		assertTrue(state.hasFocus, "editor should be focused before switching lineLimits")
+
+		limits = EditorLineLimits.MultiLine()
+		waitForIdle()
+		assertTrue(state.hasFocus, "switching to unbounded MultiLine should keep focus mounted")
+	}
+
+	@Test
+	fun `stacked editors sharing one state only bring the focused editor's caret into view`() = runComposeUiTest {
+		lateinit var state: TextEditorState
+		lateinit var outerScroll: ScrollState
+		val topFocus = FocusRequester()
+		val bottomFocus = FocusRequester()
+		setContent {
+			state = rememberTextEditorState(AnnotatedString((1..12).joinToString("\n") { "line $it" }))
+			outerScroll = rememberScrollState()
+			Box(modifier = Modifier.width(300.dp).height(160.dp)) {
+				Column(modifier = Modifier.verticalScroll(outerScroll)) {
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(topFocus)
+							.testTag("top"),
+						lineLimits = EditorLineLimits.MultiLine(),
+					)
+					BasicTextEditor(
+						state = state,
+						modifier = Modifier
+							.width(300.dp)
+							.focusRequester(bottomFocus)
+							.testTag("bottom"),
+						lineLimits = EditorLineLimits.MultiLine(),
+					)
+				}
+			}
+		}
+		waitForIdle()
+		runOnIdle {
+			topFocus.requestFocus()
+			state.cursor.updatePosition(CharLineOffset(0, 0))
+		}
+		waitForIdle()
+		runOnIdle { state.insertStringAtCursor("x") }
+		waitForIdle()
+		assertEquals(
+			0,
+			outerScroll.value,
+			"editing the focused top editor must not scroll down to the unfocused bottom editor",
+		)
+	}
+
+	@Test
+	fun `an unbounded softWrap-off MultiLine editor does not leak internal vertical scroll from the horizontal scrollbar`() =
+		runComposeUiTest {
+			lateinit var state: TextEditorState
+			val focusRequester = FocusRequester()
+			val wide = "word ".repeat(80).trimEnd()
+			setContent {
+				state = rememberTextEditorState(AnnotatedString("$wide\n$wide"))
+				val outerScroll = rememberScrollState()
+				Box(modifier = Modifier.width(240.dp).height(180.dp)) {
+					Column(modifier = Modifier.verticalScroll(outerScroll)) {
+						BasicTextEditor(
+							state = state,
+							modifier = Modifier
+								.width(240.dp)
+								.focusRequester(focusRequester),
+							softWrap = false,
+							lineLimits = EditorLineLimits.MultiLine(),
+						)
+					}
+				}
+			}
+			waitForIdle()
+			runOnIdle {
+				focusRequester.requestFocus()
+				state.cursor.updatePosition(CharLineOffset(1, 0))
+			}
+			waitForIdle()
+			assertTrue(state.horizontalScrollState.maxValue > 0, "wide unwrapped text should have horizontal scroll")
+			assertEquals(
+				0,
+				state.scrollState.maxValue - state.scrollState.minValue,
+				"horizontal scrollbar should not leave an internal vertical scroll range in external-scroll mode",
+			)
+			assertEquals(
+				state.scrollState.minValue,
+				state.scrollState.value,
+				"internal vertical scroll offset must remain at minValue",
+			)
+		}
+
+	@Test
+	fun `editorLineLimits does not oscillate scroll mode near the height cap when externalExtraBottomPx is present`() =
+		runComposeUiTest {
+			val extraBottom = 16
+			// Content height sits within extraBottom of MAX_FIXED_PX: fits without extraBottom, exceeds with it.
+			val nearCapContentHeight = MAX_FIXED_PX - extraBottom / 2
+			val reportedModes = mutableListOf<Boolean>()
+			setContent {
+				val outerScroll = rememberScrollState()
+				Box(modifier = Modifier.width(200.dp).height(100.dp)) {
+					Column(modifier = Modifier.verticalScroll(outerScroll)) {
+						Box(
+							modifier = Modifier
+								.width(200.dp)
+								.editorLineLimits(
+									limits = EditorLineLimits.MultiLine(),
+									verticalPaddingPx = 0,
+									rowHeightPx = 20f,
+									contentHeightPx = { nearCapContentHeight },
+									externalExtraBottomPx = extraBottom,
+									onExternalVerticalScrollChange = { reportedModes += it },
+								)
+						)
+					}
+				}
+			}
+			waitForIdle()
+			assertTrue(reportedModes.isNotEmpty(), "expected layout pass to report scroll mode")
+			assertTrue(
+				reportedModes.all { !it },
+				"near-cap height with externalExtraBottomPx should settle cleanly to internal scroll without oscillating, reported=$reportedModes",
+			)
+		}
 }

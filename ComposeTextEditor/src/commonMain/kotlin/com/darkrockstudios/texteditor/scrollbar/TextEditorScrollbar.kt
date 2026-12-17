@@ -21,6 +21,19 @@ expect fun TextEditorScrollbar(
     content: @Composable (modifier: Modifier) -> Unit,
 )
 /**
+ * Internal wrapper keeping [content] at a single composition slot while toggling whether
+ * the vertical scrollbar is shown (so transitioning between bounded and unbounded scroll
+ * modes does not detach the editor's focus/input nodes).
+ */
+@Composable
+internal expect fun EditorVerticalScrollbarContainer(
+	modifier: Modifier = Modifier,
+	scrollState: TextEditorScrollState,
+	showScrollbar: Boolean = true,
+	content: @Composable (modifier: Modifier) -> Unit,
+)
+
+/**
  * The platform's sideways scrollbar for [scrollState], laid over the bottom edge of
  * the text: Compose's own on desktop and the web, a display-only thumb that takes no
  * room on Android and iOS ([HorizontalScrollIndicator]).
