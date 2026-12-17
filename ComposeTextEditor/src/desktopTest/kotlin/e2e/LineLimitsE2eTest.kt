@@ -4,6 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.LayoutDirection
+import com.darkrockstudios.texteditor.state.LocalImeInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -162,4 +172,75 @@ class LineLimitsE2eTest {
 		val padding = with(Density(density.density)) { 10.dp.toPx().roundToInt() }
 		assertHeight(state.rowHeight().rows(2) + padding * 2)
 	}
+
+	@Test
+	fun `an unbounded multiline editor inside verticalScroll has no internal scroll under keyboard and brings caret into view on newline`() =
+		runComposeUiTest {
+			val initialLines = (1..30).joinToString("\n") { "line $it" }
+			lateinit var state: TextEditorState
+			lateinit var outerScroll: ScrollState
+			val focusRequester = FocusRequester()
+			var imeBottom by mutableStateOf(0)
+			val fakeIme = object : WindowInsets {
+				override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+				override fun getTop(density: Density) = 0
+				override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+				override fun getBottom(density: Density) = imeBottom
+			}
+
+			setContent {
+				state = rememberTextEditorState(AnnotatedString(initialLines))
+				outerScroll = rememberScrollState()
+				CompositionLocalProvider(LocalImeInsets provides fakeIme) {
+					Box(modifier = Modifier.width(300.dp).height(180.dp)) {
+						Column(modifier = Modifier.verticalScroll(outerScroll)) {
+							BasicTextEditor(
+								state = state,
+								modifier = Modifier
+									.width(300.dp)
+									.focusRequester(focusRequester)
+									.testTag("editor"),
+								contentPadding = PaddingValues(16.dp),
+								lineLimits = EditorLineLimits.MultiLine(),
+							)
+						}
+					}
+				}
+			}
+			waitForIdle()
+
+			// Simulate soft keyboard rising while editor is focused inside an outer verticalScroll.
+			runOnIdle {
+				focusRequester.requestFocus()
+				imeBottom = 200
+			}
+			waitForIdle()
+			assertEquals(0, state.scrollManager.obscuredBottomPx, "outer scroll container owns vertical scroll")
+			assertEquals(
+				0,
+				state.scrollState.maxValue - state.scrollState.minValue,
+				"editor should not create an internal vertical scroll range",
+			)
+
+			// Move cursor to the end and press Enter: outer scroll should follow the new line into view.
+			runOnIdle {
+				val lastLine = state.textLines.lastIndex
+				state.cursor.updatePosition(CharLineOffset(lastLine, state.textLines[lastLine].length))
+			}
+			waitForIdle()
+			val scrollBeforeNewline = outerScroll.value
+			assertTrue(scrollBeforeNewline > 0, "moving cursor to end should bring it into outer viewport")
+
+			runOnIdle { state.insertNewlineAtCursor() }
+			waitForIdle()
+			assertTrue(
+				outerScroll.value > scrollBeforeNewline,
+				"inserting a newline at the end should advance outerScroll (before=$scrollBeforeNewline, after=${outerScroll.value}, max=${outerScroll.maxValue})",
+			)
+			assertEquals(
+				outerScroll.maxValue,
+				outerScroll.value,
+				"inserting a newline at the end should scroll outer container to the bottom",
+			)
+		}
 }

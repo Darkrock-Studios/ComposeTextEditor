@@ -62,14 +62,29 @@ internal fun Modifier.editorLineLimits(
 	verticalPaddingPx: Int,
 	rowHeightPx: Float,
 	contentHeightPx: () -> Int,
+	onExternalVerticalScrollChange: ((Boolean) -> Unit)? = null,
 ): Modifier = when (limits) {
-	EditorLineLimits.Fill -> this
-	EditorLineLimits.SingleLine -> editorLineLimits(EditorLineLimits.MultiLine(), verticalPaddingPx, rowHeightPx, contentHeightPx)
+	EditorLineLimits.Fill -> {
+		onExternalVerticalScrollChange?.invoke(false)
+		this
+	}
+	EditorLineLimits.SingleLine -> editorLineLimits(
+		EditorLineLimits.MultiLine(),
+		verticalPaddingPx,
+		rowHeightPx,
+		contentHeightPx,
+		onExternalVerticalScrollChange,
+	)
 	is EditorLineLimits.MultiLine -> layout { measurable, constraints ->
 		val least = rows(rowHeightPx, limits.minLines)
 		val most = if (limits.maxLines == Int.MAX_VALUE) MAX_FIXED_PX else rows(rowHeightPx, limits.maxLines)
-		val wanted = (contentHeightPx().coerceIn(least, most) + verticalPaddingPx).coerceAtMost(MAX_FIXED_PX)
+		val measuredContentHeight = contentHeightPx()
+		val wanted = (measuredContentHeight.coerceIn(least, most) + verticalPaddingPx).coerceAtMost(MAX_FIXED_PX)
 		val height = constraints.constrainHeight(wanted)
+		val externallyScrolled = !constraints.hasBoundedHeight &&
+				limits.maxLines == Int.MAX_VALUE &&
+				measuredContentHeight + verticalPaddingPx <= height
+		onExternalVerticalScrollChange?.invoke(externallyScrolled)
 		val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
 		layout(placeable.width, height) { placeable.place(0, 0) }
 	}
