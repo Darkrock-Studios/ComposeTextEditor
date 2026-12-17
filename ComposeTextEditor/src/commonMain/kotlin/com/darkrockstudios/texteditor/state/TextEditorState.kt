@@ -170,9 +170,12 @@ class TextEditorState private constructor(
 		get() = boundMeasurer
 			?: error("This TextEditorState borrows its TextMeasurer from the editor showing it, and none is showing it")
 		internal set(value) {
-			if (boundMeasurer !== value) {
+			val measurerChanged = boundMeasurer !== value
+			if (measurerChanged) {
 				boundMeasurer = value
 				invalidateLayoutInputs()
+			}
+			if (measurerChanged || lastLayoutGeneration != layoutInputGeneration) {
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
 		}

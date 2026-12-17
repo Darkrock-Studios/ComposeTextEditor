@@ -10,6 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
@@ -169,5 +172,23 @@ class HostCreatedStateE2eTest {
 				largeBottom > smallBottom,
 				"expected larger font style to reshape after collapsed-width update (small=$smallBottom, large=$largeBottom)",
 			)
+		}
+
+	@Test
+	fun `a borrowing editor reshapes when layout direction changes at the same size`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("hello"))
+			var direction by mutableStateOf(LayoutDirection.Ltr)
+			setContent {
+				CompositionLocalProvider(LocalLayoutDirection provides direction) {
+					BasicTextEditor(state = state, modifier = Modifier.size(240.dp, 120.dp))
+				}
+			}
+			waitForIdle()
+			assertEquals(LayoutDirection.Ltr, state.lineOffsets.first().textLayoutResult.layoutInput.layoutDirection)
+
+			direction = LayoutDirection.Rtl
+			waitForIdle()
+			assertEquals(LayoutDirection.Rtl, state.lineOffsets.first().textLayoutResult.layoutInput.layoutDirection)
 		}
 }
