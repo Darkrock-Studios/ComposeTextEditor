@@ -1992,8 +1992,11 @@ class TextEditorState private constructor(
 	 * current layout inputs, outside any transaction. A pass the collapsed viewport
 	 * skipped leaves the rows behind the text, which the generation records.
 	 */
-	private fun rowsAreCurrent(width: Float): Boolean =
-		draft == null && _lineOffsets.isNotEmpty() && width == lastLayoutWidth &&
+	private fun rowsAreCurrent(width: Float): Boolean = width == lastLayoutWidth && rowsAreCurrent
+
+	/** [rowsAreCurrent] at whatever width the last pass used. */
+	internal val rowsAreCurrent: Boolean
+		get() = draft == null && _lineOffsets.isNotEmpty() &&
 				lastLayoutGeneration == layoutInputGeneration && lastLayoutLines === textLines
 
 	/**

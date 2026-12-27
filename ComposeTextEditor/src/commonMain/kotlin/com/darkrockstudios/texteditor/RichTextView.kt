@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
@@ -236,6 +237,7 @@ private fun RichTextViewBody(
 		Modifier.padding(contentPadding)
 	}
 
+	val readOnlyLayout = remember(state) { ReadOnlyLayout(state) }
 	Layout(
 		modifier = modifier,
 		content = {
@@ -275,11 +277,7 @@ private fun RichTextViewBody(
 		}
 		val contentWidthPx = (availableWidthPx - startPx - endPx).coerceAtLeast(0f)
 		if (contentWidthPx > 0f) {
-			state.prepareReadOnlyLayout(
-				style = style,
-				density = density,
-				contentWidthPx = contentWidthPx,
-			)
+			readOnlyLayout.prepare(style, density, contentWidthPx)
 		}
 		val contentHeightPx = state.lineOffsets.lastOrNull()?.bandBottom ?: 0f
 		val desiredHeight = kotlin.math.ceil(contentHeightPx + topPx + bottomPx).toInt().coerceAtLeast(0)
@@ -289,6 +287,24 @@ private fun RichTextViewBody(
 		layout(width, height) {
 			placeable.placeRelative(0, 0)
 		}
+	}
+}
+
+/**
+ * One view's hold on the layout of [state], which every view showing it shares. A view
+ * lays out only when its own inputs change or the rows are stale: one that answered
+ * another view's layout with its own would have the two relayout each other forever.
+ */
+private class ReadOnlyLayout(private val state: TextEditorState) {
+	private data class Inputs(val style: TextEditorStyle, val density: Density, val contentWidthPx: Float)
+
+	private var applied: Inputs? = null
+
+	fun prepare(style: TextEditorStyle, density: Density, contentWidthPx: Float) {
+		val inputs = Inputs(style, density, contentWidthPx)
+		if (inputs == applied && state.rowsAreCurrent) return
+		applied = inputs
+		state.prepareReadOnlyLayout(style, density, contentWidthPx)
 	}
 }
 
