@@ -2207,6 +2207,9 @@ class TextEditorState private constructor(
 	/** The settling reshape under way, shaping the lines out of view a slice at a time. */
 	private var settleJob: Job? = null
 
+	/** A caret request can wait for this reshape without tracking unrelated future layouts. */
+	internal val pendingReshape: Job? get() = settleJob?.takeIf { it.isActive }
+
 	/** How many lines a settling slice shapes before yielding to the frame. */
 	private val settleSlice = 32
 

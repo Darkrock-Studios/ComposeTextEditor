@@ -45,6 +45,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
@@ -89,6 +92,7 @@ import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import com.darkrockstudios.texteditor.state.updateKeyboardCover
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -367,44 +371,71 @@ fun BasicTextEditor(
 
 	val currentFocused by rememberUpdatedState(isThisEditorFocused)
 
-	// When hosted inside an outer vertical scroll container (unbounded height), forward
-	// focused caret movements, edits, and async layout settling via BringIntoViewRequester
-	// so the outer container scrolls to follow this editor's caret after layout settles.
-	LaunchedEffect(state, bringIntoViewRequester, externalVerticalScroll, enabled, topPaddingPx, effectiveBottomPaddingPx, rowHeightPx) {
+	// The outer viewport can be smaller than the window (imePadding, a sibling spacer,
+	// or a toolbar). Reserve only its covered strip, outside the editor's own scroll range.
+	var externalCover by remember(state) { mutableIntStateOf(0) }
+	val keyboardSpace = if (!externalVerticalScroll) Modifier else Modifier.layout { measurable, constraints ->
+		val measureDensity = this
+		val child = measurable.measure(constraints)
+		val reserve = if (currentFocused) externalCover else 0
+		val height = (child.height + reserve).coerceAtMost(constraints.maxHeight)
+		layout(child.width, height) {
+			child.place(0, 0)
+			if (!isLookingAhead) {
+				val ime = if (currentFocused) imeInsets.getBottom(measureDensity) else 0
+				val parent = if (ime > 0) coordinates?.parentLayoutCoordinates else null
+				externalCover = if (parent == null) 0 else {
+					val bottom = state.windowBottomInRoot?.invoke() ?: parent.findRootCoordinates().size.height.toFloat()
+					val viewport = parent.boundsInRoot()
+					// A rectangle taller than the viewport aligns its top instead of its bottom.
+					// Leave a pixel for rounding the caret's bottom up.
+					val margin = maxOf(effectiveBottomPaddingPx.toFloat(), rowHeightPx * 0.5f)
+					val room = (viewport.height - ceil(rowHeightPx + topPaddingPx + margin) - 1).toInt().coerceAtLeast(0)
+					ceil(viewport.bottom - (bottom - ime)).toInt().coerceIn(0, minOf(ime, room))
+				}
+			}
+		}
+	}
+
+	// Decorations and late image loads are not caret actions. A pending lazy reshape
+	// may still move the caret, so check once more when that particular reshape ends.
+	LaunchedEffect(state, bringIntoViewRequester, externalVerticalScroll, enabled, topPaddingPx, effectiveBottomPaddingPx, rowHeightPx, density) {
 		if (!enabled || !externalVerticalScroll) return@LaunchedEffect
+		fun caretRect(): Rect {
+			val metrics = state.getPositionForOffset(state.cursorPosition, state.cursor.affinity)
+			val height = metrics.height.takeIf { it > 0f } ?: rowHeightPx
+			val margin = maxOf(effectiveBottomPaddingPx.toFloat(), height * 0.5f)
+			val top = (metrics.position.y - topPaddingPx).coerceAtLeast(0f)
+			val bottom = ceil(metrics.position.y + height + margin) + externalCover
+			val x = metrics.position.x.coerceIn(0f, (state.viewportSize.width - 1f).coerceAtLeast(0f))
+			return Rect(x, top, x + 1f, bottom)
+		}
+		var previousIme = 0
 		merge(
 			snapshotFlow {
-				if (!currentFocused) {
-					null
-				} else {
-					val pos = state.cursorPosition
-					val affinity = state.cursor.affinity
-					// Reading lineOffsets lets async settle slices re-trigger when rows above the caret move.
-					val caretY = state.getPositionForOffset(pos, affinity).position.y
-					listOf(pos, affinity, state.revision, caretY)
-				}
+				if (!currentFocused) null else Triple(state.cursorPosition, state.cursor.affinity, state.textRevision)
 			},
-			state.editOperations,
+			snapshotFlow { if (currentFocused) imeInsets.getBottom(density) else 0 }.filter { height ->
+				// Dismissing the keyboard after scrolling away must not jump back to the caret.
+				val rising = height > previousIme
+				previousIme = height
+				rising
+			},
 		).collectLatest {
 			if (!currentFocused) return@collectLatest
-			// Wait for layout passes (editor height growth -> outer ScrollState.maxValue update).
+			// The new editor height has to reach the parent's scroll range first.
 			withFrameNanos { }
 			withFrameNanos { }
 			if (!currentFocused) return@collectLatest
-			val metrics = state.getPositionForOffset(state.cursorPosition, state.cursor.affinity)
-			val caretHeight = metrics.height.takeIf { it > 0f } ?: rowHeightPx
-			val extraBottomMargin = maxOf(effectiveBottomPaddingPx.toFloat(), caretHeight * 0.5f)
-			val caretTop = (metrics.position.y - topPaddingPx.toFloat()).coerceAtLeast(0f)
-			val caretBottom = ceil(metrics.position.y + caretHeight + extraBottomMargin)
-			val caretX = metrics.position.x.coerceAtLeast(0f)
-			bringIntoViewRequester.bringIntoView(
-				Rect(
-					left = caretX,
-					top = caretTop,
-					right = caretX + 1f,
-					bottom = caretBottom,
-				)
-			)
+			val pending = state.pendingReshape
+			val rect = caretRect()
+			bringIntoViewRequester.bringIntoView(rect)
+			if (pending == null) return@collectLatest
+			pending.join()
+			if (pending.isCancelled || !currentFocused) return@collectLatest
+			withFrameNanos { }
+			val settled = caretRect()
+			if (currentFocused && settled.bottom != rect.bottom) bringIntoViewRequester.bringIntoView(settled)
 		}
 	}
 	RelayoutBlocksOnHeightChange(state)
@@ -415,7 +446,7 @@ fun BasicTextEditor(
 		strings = contextMenuStrings,
 		enabled = editable,
 	) {
-		val outerModifier = menuPlacement.modifier.then(modifier).then(lineLimitsModifier)
+		val outerModifier = menuPlacement.modifier.then(modifier).then(keyboardSpace).then(lineLimitsModifier)
 		val editorBody: @Composable (Modifier) -> Unit = { editorModifier ->
 			// The sideways scrollbar lies over the text beside the editor's own box, so a press
 			// on it neither focuses the editor nor places the caret.
@@ -456,6 +487,8 @@ fun BasicTextEditor(
 									)
 							}
 						)
+						// A request from inside the horizontal scrollable would fight its caret animation.
+						.bringIntoViewRequester(bringIntoViewRequester)
 						// Content x is not mirrored in a right-to-left layout, and bare scrollable
 						// does not flip for one.
 						.scrollable(
@@ -531,7 +564,6 @@ fun BasicTextEditor(
 									state.updateKeyboardCover(imeInsets.getBottom(density))
 								}
 							}
-							.bringIntoViewRequester(bringIntoViewRequester)
 							.fillMaxSize()
 							.graphicsLayer {
 								clip = false

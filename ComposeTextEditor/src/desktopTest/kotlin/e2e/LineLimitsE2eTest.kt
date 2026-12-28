@@ -18,6 +18,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import com.darkrockstudios.texteditor.richstyle.IMAGE_PLACEHOLDER
+import com.darkrockstudios.texteditor.richstyle.ImageBlockSpanStyle
+import com.darkrockstudios.texteditor.richstyle.InMemoryImageProvider
+import com.darkrockstudios.texteditor.richstyle.ParagraphFormatSpanStyle
+import com.darkrockstudios.texteditor.state.setParagraphFormat
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -395,4 +402,93 @@ class LineLimitsE2eTest {
 				"near-cap height with externalExtraBottomPx should settle cleanly to internal scroll without oscillating, reported=$reportedModes",
 			)
 		}
+
+	@Test
+	fun `decorations and image loading do not pull a reader back to the caret`() = runComposeUiTest {
+		val focus = FocusRequester()
+		val outer = ScrollState(0)
+		val provider = InMemoryImageProvider().apply { loading("image") }
+		val state = TextEditorState(AnnotatedString(IMAGE_PLACEHOLDER + "\nparagraph".repeat(50)))
+		state.addRichSpan(CharLineOffset(0, 0), CharLineOffset(0, 1), ImageBlockSpanStyle("image", provider = provider))
+		setContent {
+			Column(Modifier.height(220.dp).verticalScroll(outer)) {
+				BasicTextEditor(state, Modifier.width(260.dp).focusRequester(focus), lineLimits = EditorLineLimits.MultiLine())
+			}
+		}
+		runOnIdle {
+			focus.requestFocus()
+			state.cursor.updatePosition(CharLineOffset(48, 1))
+		}
+		waitForIdle()
+		assertTrue(outer.value > 0)
+		runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+		runOnIdle { state.setParagraphFormat(49..49, ParagraphFormatSpanStyle(spaceAfter = 4.dp)) }
+		waitForIdle()
+		val afterDecoration = outer.value
+		runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+		runOnIdle { provider.put("image", ImageBitmap(100, 50)) }
+		waitForIdle()
+		assertEquals(0, outer.value, "image loaded above the caret")
+		assertEquals(0, afterDecoration, "only rich spans changed")
+		runOnIdle { state.insertStringAtCursor("x") }
+		waitForIdle()
+		assertTrue(outer.value > 0)
+	}
+
+	@Test
+	fun `external caret requests do not drive the inner horizontal scroll past the caret`() = runComposeUiTest {
+		val focus = FocusRequester()
+		val state = TextEditorState(AnnotatedString("word ".repeat(150)))
+		setContent {
+			Column(Modifier.verticalScroll(rememberScrollState())) {
+				BasicTextEditor(state, Modifier.width(200.dp).focusRequester(focus), lineLimits = EditorLineLimits.SingleLine)
+			}
+		}
+		runOnIdle { focus.requestFocus() }
+		runOnIdle {
+			state.cursor.updatePosition(CharLineOffset(0, 120))
+			state.scrollManager.ensureCursorVisible()
+		}
+		waitForIdle()
+		mainClock.advanceTimeBy(1000)
+		val x = state.getPositionForOffset(state.cursorPosition).position.x
+		assertTrue(state.horizontalScrollState.value > 0)
+		assertTrue(x in 0f..state.viewportSize.width, "caret x=$x, scroll=${state.horizontalScrollState.value}")
+	}
+
+	@Test
+	fun `external scroll reserves only the part of the viewport covered by the keyboard`() {
+		for (reserved in listOf(0, 40, 100)) runSkikoComposeUiTest(density = Density(1f)) {
+			val focus = FocusRequester()
+			val outer = ScrollState(0)
+			val state = TextEditorState(AnnotatedString("line\n".repeat(40)))
+			var keyboard by mutableStateOf(0)
+			setContent {
+				CompositionLocalProvider(LocalImeInsets provides WindowInsets(bottom = keyboard)) {
+					Column(Modifier.height((300 - minOf(keyboard, reserved)).dp).verticalScroll(outer)) {
+						BasicTextEditor(state, Modifier.width(240.dp).focusRequester(focus), lineLimits = EditorLineLimits.MultiLine())
+					}
+				}
+			}
+			runOnIdle {
+				state.windowBottomInRoot = { 300f }
+				focus.requestFocus()
+				state.cursor.updatePosition(CharLineOffset(40, 0))
+			}
+			waitForIdle()
+			val initial = outer.maxValue
+			runOnIdle { keyboard = 100 }
+			waitForIdle()
+			assertEquals(initial + 100, outer.maxValue, "host already reserved $reserved")
+			assertEquals(outer.maxValue, outer.value)
+			assertEquals(state.scrollState.minValue, state.scrollState.maxValue)
+			runOnIdle { outer.dispatchRawDelta(-outer.value.toFloat()) }
+			runOnIdle { keyboard = 50 }
+			waitForIdle()
+			assertEquals(0, outer.value, "dismissing the keyboard must leave the reader alone")
+			runOnIdle { keyboard = 0 }
+			waitForIdle()
+			assertEquals(initial, outer.maxValue)
+		}
+	}
 }
