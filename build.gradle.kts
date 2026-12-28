@@ -2,6 +2,7 @@ import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinMultiplatform
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import com.vanniktech.maven.publish.SourcesJar
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 plugins {
     // this is necessary to avoid the plugins to be loaded multiple times
@@ -24,6 +25,52 @@ subprojects {
 	tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
 		maxHeapSize = "1g"
 		systemProperty("composetexteditor.primarySelection", "false")
+	}
+}
+
+// JetBrains publishes no Compose UI for native Linux, so the linuxX64 target alone takes
+// brahmkshatriya's fork, which has the same packages under its own group. The runtime is
+// official there too. The fork's Gradle plugin would do this, but it moves macosArm64 as well.
+val composeVersion = libs.versions.compose.multiplatform.get()
+val composeNativeVersion = libs.versions.compose.native.get()
+val composeUiGroup = Regex("""org\.jetbrains\.compose\.(animation|foundation|material|material3|ui)""")
+
+// Shared code sees a dependency only if every target resolves it by the name asked for here,
+// and the fork asks for its own copies of these. So they are named, not left transitive.
+val composeTransitives = listOf(
+	"animation:animation", "animation:animation-core", "foundation:foundation-layout",
+	"runtime:runtime-saveable",
+	"ui:ui-geometry", "ui:ui-graphics", "ui:ui-text", "ui:ui-unit", "ui:ui-util",
+)
+
+subprojects {
+	pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+		val kotlin = extensions.getByType<KotlinMultiplatformExtension>()
+		kotlin.targets.matching { it.name == "linuxX64" }.configureEach {
+			kotlin.sourceSets.getByName("commonMain").dependencies {
+				composeTransitives.forEach { implementation("org.jetbrains.compose.$it:$composeVersion") }
+			}
+		}
+	}
+	configurations.matching { it.name.startsWith("linuxX64") }.configureEach {
+		resolutionStrategy.dependencySubstitution.all {
+			val module = requested as? ModuleComponentSelector ?: return@all
+			if (composeUiGroup.matches(module.group)) {
+				useTarget("dev.brahmkshatriya.${module.group.removePrefix("org.jetbrains.")}:${module.module}:$composeNativeVersion")
+			} else if (module.group == "org.jetbrains.skiko") {
+				useTarget("dev.brahmkshatriya.skiko:${module.module}:${module.version}")
+			}
+		}
+	}
+	// Consumers have no such rule, so the published module names the fork itself.
+	pluginManager.withPlugin("maven-publish") {
+		extensions.configure<PublishingExtension> {
+			publications.withType<MavenPublication>().matching { it.name == "linuxX64" }.configureEach {
+				versionMapping {
+					allVariants { fromResolutionOf("linuxX64CompileKlibraries") }
+				}
+			}
+		}
 	}
 }
 

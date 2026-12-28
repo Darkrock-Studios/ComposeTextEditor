@@ -15,7 +15,8 @@ import androidx.compose.ui.input.key.KeyEvent
  * such as "Dvorak - QWERTY ⌘" types another with Cmd held; this answers what the Cmd
  * chord types, as the system's own shortcuts match. In a browser and on native macOS,
  * which name every key by its US QWERTY position, this is the letter the key types in the
- * active layout, by the same rules. Elsewhere this is [KeyEvent.key].
+ * active layout, by the same rules. Native Linux names keys by that position too, but does
+ * not say what they type, so chords stay on it. Elsewhere this is [KeyEvent.key].
  *
  * Match chords of your own on this, as the built-in [KeyBindings] do, or a chord of
  * yours and a built-in one can land on different keys.

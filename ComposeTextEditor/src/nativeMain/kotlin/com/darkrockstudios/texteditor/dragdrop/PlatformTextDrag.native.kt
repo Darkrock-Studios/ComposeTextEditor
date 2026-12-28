@@ -12,7 +12,8 @@ import com.darkrockstudios.texteditor.RichTextStyles
 // iOS `DragAndDropEvent` keeps where a drop lands internal, and its drag interaction
 // starts drags itself from a long press that races the edit menu, and only as copies.
 // Its macOS `DragAndDropEvent` and `DragAndDropTransferData` are empty classes nothing can
-// create, and no drag reaches a Compose window there.
+// create, and no drag reaches a Compose window there. Its Linux fork keeps where a drop
+// lands internal too.
 
 internal actual val platformDragsText: Boolean = false
 

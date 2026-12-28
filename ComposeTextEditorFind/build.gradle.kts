@@ -41,6 +41,7 @@ kotlin {
 	iosArm64()
 	iosSimulatorArm64()
 	macosArm64()
+	linuxX64()
 
 	sourceSets {
 		named("commonMain") {
@@ -50,7 +51,6 @@ kotlin {
 				implementation(compose.runtime)
 				implementation(compose.foundation)
 				implementation(compose.material3)
-				implementation(libs.compose.material.icons.core)
 				implementation(compose.ui)
 			}
 		}
