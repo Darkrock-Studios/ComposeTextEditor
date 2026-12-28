@@ -142,6 +142,7 @@ jobs:
           :ComposeTextEditor:macosArm64Test
           :ComposeTextEditorMarkdown:macosArm64Test
           :ComposeTextEditorFind:macosArm64Test
+          :ComposeTextEditorSpellCheck:macosArm64Test
       - name: Keep the test reports
         # These cannot run anywhere but on a Mac, so keep what they said.
         if: failure()
