@@ -5,6 +5,7 @@ package e2e
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,6 +27,7 @@ import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.RichTextView
 import com.darkrockstudios.texteditor.TextEditorRange
 import com.darkrockstudios.texteditor.TextEditorStyle
+import com.darkrockstudios.texteditor.bandBottom
 import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,6 +43,43 @@ import kotlin.test.assertTrue
  */
 class HostCreatedStateE2eTest {
 	private val doc = (0 until 80).joinToString("\n") { "Line $it" }
+
+	@Test
+	fun `read-only layout at the editor width drops the old scroll range without reshaping`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val state = TextEditorState(AnnotatedString("paragraph\n".repeat(80)))
+			val style = TextEditorStyle()
+			setContent { BasicTextEditor(state, modifier = Modifier.size(240.dp, 100.dp), style = style) }
+			runOnIdle {
+				state.scrollState.scrollTo(400)
+				assertTrue(state.scrollState.value > 0)
+				val first = state.lineOffsets.first().textLayoutResult
+				state.layoutForReadOnly(style, Density(1f), state.viewportSize.width)
+				assertEquals(0, state.scrollState.maxValue)
+				assertEquals(0, state.scrollState.value)
+				assertTrue(first === state.lineOffsets.first().textLayoutResult)
+			}
+		}
+
+	@Test
+	fun `read-only layout finishes a pending reshape at the same width synchronously`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val text = AnnotatedString(List(400) { "wrapping paragraph number $it ".repeat(3) }.joinToString("\n"))
+			val state = TextEditorState(text)
+			val reference = TextEditorState(text)
+			val style = TextEditorStyle()
+			lateinit var measurer: androidx.compose.ui.text.TextMeasurer
+			setContent { measurer = rememberTextMeasurer() }
+			runOnIdle {
+				state.layoutForReadOnly(style, Density(1f), 600f, measurer)
+				state.onViewportSizeChange(Size(180f, 100f))
+				reference.layoutForReadOnly(style, Density(1f), 180f, measurer)
+				assertTrue(state.lineOffsets.size < reference.lineOffsets.size)
+				state.layoutForReadOnly(style, Density(1f), 180f, measurer)
+				assertEquals(reference.lineOffsets.size, state.lineOffsets.size)
+				assertEquals(reference.lineOffsets.last().bandBottom, state.lineOffsets.last().bandBottom)
+			}
+		}
 
 	@Test
 	fun `a state made outside composition takes edits before it is shown`() {

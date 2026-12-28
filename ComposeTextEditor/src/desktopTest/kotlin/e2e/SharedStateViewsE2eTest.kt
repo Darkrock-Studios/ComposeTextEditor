@@ -4,11 +4,13 @@ package e2e
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
@@ -26,6 +28,22 @@ import kotlin.test.assertTrue
 /** Several read-only views on one state share its single layout, so they must agree to stop. */
 class SharedStateViewsE2eTest {
 	private val text = "The quick brown fox jumps over the lazy dog. ".repeat(6).trim()
+
+	@Test
+	fun `views at the same pixel width with different densities settle`() = runSkikoComposeUiTest(density = Density(1f)) {
+		val state = TextEditorState(AnnotatedString(text))
+		setContent {
+			Column {
+				RichTextView(state, Modifier.width(300.dp).failOnLayoutLoop())
+				CompositionLocalProvider(LocalDensity provides Density(2f)) {
+					RichTextView(state, Modifier.width(150.dp).failOnLayoutLoop())
+				}
+			}
+		}
+		waitForIdle()
+		assertEquals(300f, state.viewportSize.width)
+		assertEquals(2f, state.density?.density)
+	}
 
 	@Test
 	fun `views of different widths settle on one layout`() = runSkikoComposeUiTest(density = Density(1f)) {

@@ -1999,26 +1999,9 @@ class TextEditorState private constructor(
 		get() = draft == null && _lineOffsets.isNotEmpty() &&
 				lastLayoutGeneration == layoutInputGeneration && lastLayoutLines === textLines
 
-	/**
-	 * Synchronously applies visual style, density, and available width for read-only
-	 * preview rendering so [lineOffsets] and content height are ready on the first frame
-	 * without waiting for a deferred effect.
-	 */
-	internal fun prepareReadOnlyLayout(
-		style: TextEditorStyle,
-		density: Density,
-		contentWidthPx: Float,
-		measurer: TextMeasurer? = null,
-	) {
+	/** Applies both hosts' style in one pass. The caller chooses how to reshape changed inputs. */
+	private fun applyStyle(style: TextEditorStyle): Boolean {
 		var layoutInputsChanged = false
-		if (measurer != null && boundMeasurer !== measurer) {
-			boundMeasurer = measurer
-			layoutInputsChanged = true
-		}
-		if (_density != density) {
-			_density = density
-			layoutInputsChanged = true
-		}
 		if (_textStyle != style.textStyle) {
 			_textStyle = style.textStyle
 			layoutInputsChanged = true
@@ -2040,6 +2023,37 @@ class TextEditorState private constructor(
 		if (codeFenceBorderColor != style.codeFenceBorderColor) codeFenceBorderColor = style.codeFenceBorderColor
 		if (tableBorderColor != style.tableBorderColor) tableBorderColor = style.tableBorderColor
 		if (tableHeaderBackgroundColor != style.tableHeaderBackgroundColor) tableHeaderBackgroundColor = style.tableHeaderBackgroundColor
+		return layoutInputsChanged
+	}
+
+	internal fun applyEditorStyle(style: TextEditorStyle) {
+		if (applyStyle(style)) {
+			invalidateLayoutInputs()
+			updateBookKeeping(LayoutUpdate.Reshape)
+		}
+	}
+
+	/**
+	 * Synchronously applies visual style, density, and available width for read-only
+	 * preview rendering so [lineOffsets] and content height are ready on the first frame
+	 * without waiting for a deferred effect.
+	 */
+	internal fun prepareReadOnlyLayout(
+		style: TextEditorStyle,
+		density: Density,
+		contentWidthPx: Float,
+		measurer: TextMeasurer? = null,
+	) {
+		var layoutInputsChanged = false
+		if (measurer != null && boundMeasurer !== measurer) {
+			boundMeasurer = measurer
+			layoutInputsChanged = true
+		}
+		if (_density != density) {
+			_density = density
+			layoutInputsChanged = true
+		}
+		if (applyStyle(style)) layoutInputsChanged = true
 		if (layoutInputsChanged) {
 			invalidateLayoutInputs()
 		}
@@ -2047,21 +2061,51 @@ class TextEditorState private constructor(
 
 		val targetSize = Size(contentWidthPx, Float.MAX_VALUE / 2)
 		val widthChanged = viewportSize.width != targetSize.width
+		val heightChanged = viewportSize.height != targetSize.height
 		if (viewportSize != targetSize) {
 			viewportSize = targetSize
 		}
-		if (layoutInputsChanged || widthChanged || !rowsAreCurrent(contentWidthPx)) {
+		// A lazy reshape publishes the new width and generation before all rows are shaped.
+		// A preview needs the final height now, including rows outside the old viewport.
+		if (layoutInputsChanged || widthChanged || !rowsAreCurrent(contentWidthPx) || hasProvisionalRows()) {
 			if (!layoutInputsChanged) {
 				invalidateLayoutInputs()
 			}
 			updateBookKeeping(LayoutUpdate.Full)
+		} else if (readOnlyBlockHeightChanged(density)) {
+			// An image may have loaded while no view was observing it. Reuse the shaped text.
+			updateBookKeeping(LayoutUpdate.SpansOnly)
+		} else if (heightChanged) {
+			scrollManager.onViewportHeightChange()
 		}
+	}
+
+	private fun hasProvisionalRows(): Boolean {
+		val current = rows ?: return false
+		return settleJob != null && (0 until current.lineCount).any { isProvisional(current, it) }
+	}
+
+	private fun readOnlyBlockHeightChanged(density: Density): Boolean {
+		val current = rows ?: return false
+		for (span in richSpanManager.getAllRichSpans()) {
+			val block = span.style as? BlockSpanStyle ?: continue
+			val height = block.blockHeight(density, viewportSize, imageSize)
+			for (line in span.range.affectedLines()) {
+				val layout = current.layoutOf(line)
+				for (row in 0 until layout.rowCount) {
+					if (span.intersectsRow(line, layout.rowStarts[row], layout.rowEnds[row]) &&
+						layout.blockHeight(row) != height) return true
+				}
+			}
+		}
+		return false
 	}
 
 	/**
 	 * Synchronously shapes the document for read-only rendering at [contentWidthPx] using
 	 * [style], [density], and optionally [measurer]. Useful for pre-laying out cached
-	 * preview states before a list item enters the viewport.
+	 * preview states before a list item enters the viewport. Use a dedicated preview state:
+	 * this replaces its viewport and rows, including those used by any mounted editor.
 	 */
 	fun layoutForReadOnly(
 		style: TextEditorStyle,
@@ -2276,6 +2320,7 @@ class TextEditorState private constructor(
 		if (laidOut === previous) return
 		if (partial == null) {
 			settleJob?.cancel()
+			settleJob = null
 		} else if (partial.lineDelta != 0) {
 			// The settling walks continue past the edit, whose lines moved.
 			if (settleAbove >= partial.remeasureFirst) settleAbove += partial.lineDelta

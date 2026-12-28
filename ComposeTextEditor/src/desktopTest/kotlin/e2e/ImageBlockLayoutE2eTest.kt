@@ -17,10 +17,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.RichTextView
+import com.darkrockstudios.texteditor.TextEditorStyle
 import com.darkrockstudios.texteditor.richstyle.IMAGE_PLACEHOLDER
 import com.darkrockstudios.texteditor.richstyle.ImageBlockAlignment
 import com.darkrockstudios.texteditor.richstyle.ImageBlockSize
@@ -39,6 +41,26 @@ import kotlin.test.assertNotNull
 /** An image block's row follows the image's load state and the editor's image bounds, in the editor and the read-only view. */
 @OptIn(ExperimentalTestApi::class)
 class ImageBlockLayoutE2eTest {
+
+	@Test
+	fun `preparing a cached preview refreshes a loaded image without a mounted view`() =
+		runSkikoComposeUiTest(density = Density(1f)) {
+			val provider = InMemoryImageProvider().apply { loading("img") }
+			val state = TextEditorState(AnnotatedString("below")).apply { insertImageBlock(provider) }
+			val style = TextEditorStyle()
+			lateinit var measurer: androidx.compose.ui.text.TextMeasurer
+			setContent { measurer = rememberTextMeasurer() }
+			runOnIdle {
+				state.layoutForReadOnly(style, Density(1f), 400f, measurer)
+				assertEquals(200f, state.imageRowHeight())
+				val text = state.lineOffsets.last().textLayoutResult
+				provider.put("img", ImageBitmap(200, 100))
+				state.layoutForReadOnly(style, Density(1f), 400f, measurer)
+				assertEquals(100f, state.imageRowHeight())
+				assertEquals(100f, state.lineOffsets.first { it.line == 1 }.offset.y)
+				assertEquals(true, text === state.lineOffsets.last().textLayoutResult)
+			}
+		}
 
 	@Test
 	fun `an image inserted while loading takes its height once loaded`() = editorUiTest(
