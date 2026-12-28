@@ -190,6 +190,7 @@ internal class TextEditorInputModifierNode(
 
 	override fun onKeyEvent(event: KeyEvent): Boolean {
 		if (!enabled) return false
+		if (inputRequester?.typeThroughInputMethod?.invoke(event) == true) return true
 		// Handle character input (KEY_TYPED events on desktop arrive here as Unknown type)
 		return keyCommandHandler.handleCharacterInput(event, state)
 	}

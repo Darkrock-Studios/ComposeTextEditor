@@ -49,12 +49,12 @@ What `startInput` actually does is the per-platform fork:
 
 - **Android**: starts an input method with a request that builds a real
   `InputConnection`; this is what opens the soft keyboard.
-- **Desktop, iOS, and WASM**: start an input method with the one skiko
-  `PlatformTextInputMethodRequest` shared by the three
+- **Desktop, iOS, native macOS, and WASM**: start an input method with the one skiko
+  `PlatformTextInputMethodRequest` shared by them
   (`SkikoTextEditorInputMethodRequest` in `skikoMain`), which adapts the
   editor state and routes every edit into `ImeEditLogic`. Each platform file
-  contributes its `ImeOptions`; web also keeps DOM focus on its field
-  (below).
+  contributes its `ImeOptions`; web also keeps DOM focus on its field, and
+  native macOS drives AppKit's input method itself (below).
 
 ## The contract has two directions
 
@@ -386,6 +386,32 @@ interface allows. The caret and editor rectangles are supplied.
 The sample app's iOS UI smoke test types through this backend on a simulator; a
 pass on a physical device is still owed.
 
+## Native macOS
+
+Compose's native macOS window sends bare key events and offers them to no input
+method: its `startInputMethod` only waits. So the macOS file wraps the session
+and serves the request itself, through `TextInputView`, an invisible
+`NSTextInputClient` added to Compose's view while the session runs. It takes
+Compose's place as first responder, takes it back after a click, and gives it
+up when the session ends.
+
+Keys still go through Compose's view first, so key bindings and a host's key
+handlers see a character before it is typed. A key nothing claimed comes back
+through `TextInputRequester.typeThroughInputMethod`, which hands the AppKit event
+to the input method, and the method types it with `insertText`. Two kinds of key
+go to the input method first: any key while it is composing, and the keys that
+type nothing (arrows, Escape, Return), which steer the press-and-hold popup. One
+it answers with a command (`moveLeft:`) goes on to Compose. Without an AppKit
+event, as in a test harness, a key types its own character, as Compose's text
+fields do on this platform.
+
+The view reads the text live, so there is nothing to resync. When the editor
+ends a composition itself, the view has the input method discard its own.
+
+Pointer events there carry no modifier keys and leave a Ctrl-click a primary
+one; `PointerEvent.heldModifiers` and `heldButtons` read them from the AppKit
+event.
+
 ## State out on the skiko platforms
 
 The request exposes a live adapter (length, charAt, subSequence served from
@@ -542,9 +568,9 @@ field's selection instead (`awaitFieldSelection`).
   every platform adapter. Adapters translate; they never decide semantics.
   The skiko command list carries three commands no `InputConnection` has
   (backspace, move cursor, delete all); their translations live beside the
-  shared request in `skikoMain`, still one implementation for the three
-  platforms that can receive them.
-- Desktop, iOS, and web share `skikoMain`. Anything that differs between
+  shared request in `skikoMain`, still one implementation for the platforms that
+  can receive them.
+- Desktop, iOS, native macOS, and web share `skikoMain`. Anything that differs between
   them is a value the platform file passes in (today: `ImeOptions`), not a
   second copy of the request.
 - IME commands apply immediately. Never queue an edit behind a batch: a

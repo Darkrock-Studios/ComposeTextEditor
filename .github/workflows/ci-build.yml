@@ -110,6 +110,48 @@ jobs:
             */build/test-results/desktopTest/
             */build/reports/tests/desktopTest/
 
+  # The Kotlin/Native macOS target. Ubuntu compiles its klibs, but only a Mac links and
+  # runs the tests, which open a window and type into it.
+  macos:
+    runs-on: macos-26
+    # A window that never answers would otherwise hold a macOS runner for the six-hour default.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.konan
+          key: ${{ runner.os }}-konan-macos-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: ${{ runner.os }}-konan-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+      - name: Compile the libraries for macOS and run the macOS tests
+        run: >
+          ./gradlew --stacktrace
+          :ComposeTextEditor:macosArm64Test
+          :ComposeTextEditorMarkdown:macosArm64Test
+          :ComposeTextEditorFind:macosArm64Test
+      - name: Keep the test reports
+        # These cannot run anywhere but on a Mac, so keep what they said.
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-test-results
+          path: |
+            */build/test-results/macosArm64Test/
+            */build/reports/tests/macosArm64Test/
+
   # The desktop suites on Windows: its font stack, its AWT key events, and the
   # Ctrl bindings the Find tests take on a host that is not a Mac.
   desktop-windows:

@@ -42,6 +42,7 @@ kotlin {
 
 	iosArm64()
 	iosSimulatorArm64()
+	macosArm64()
 
     sourceSets {
         val commonMain = getByName("commonMain") {
@@ -54,8 +55,8 @@ kotlin {
             }
         }
 
-        // Desktop, iOS, and wasm share Compose's skiko text input API
-        // (PlatformTextInputMethodRequest is the same interface on all three).
+        // Desktop, iOS, macOS and wasm share Compose's skiko text input API
+        // (PlatformTextInputMethodRequest is the same interface on all of them).
         val skikoMain = create("skikoMain") {
             dependsOn(commonMain)
         }
@@ -75,7 +76,8 @@ kotlin {
             }
         }
 
-        named("iosMain") {
+        // iOS and native macOS: the pasteboard code and the no-ops they share.
+        named("appleMain") {
             dependsOn(skikoMain)
         }
 
@@ -88,6 +90,13 @@ kotlin {
             dependencies {
                 implementation(libs.jetbrains.kotlin.test)
                 implementation(libs.kotlinx.coroutines.test)
+            }
+        }
+
+        // What only AppKit can answer: NSPasteboard, the input methods, a real window.
+        named("macosTest") {
+            dependencies {
+                implementation(libs.jetbrains.kotlin.test)
             }
         }
 

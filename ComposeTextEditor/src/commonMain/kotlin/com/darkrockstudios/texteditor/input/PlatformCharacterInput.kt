@@ -17,6 +17,9 @@ import androidx.compose.ui.input.key.KeyEvent
  *   double-insert every printable key.
  * - **iOS**: text input arrives via the IME's `commitText`; the rare key
  *   events that surface use `Unknown` for typed characters.
+ * - **macOS (native)**: accepts [KeyEventType.KeyDown], AppKit's only event for a key,
+ *   when the input method has not taken it, less the code points AppKit gives the
+ *   function and arrow keys.
  * - **WASM**: accepts [KeyEventType.KeyDown], less two shapes the input
  *   session's field forwards that must not insert: named keys, whose Compose
  *   event carries the key code as its code point, and Ctrl chords (AltGr on

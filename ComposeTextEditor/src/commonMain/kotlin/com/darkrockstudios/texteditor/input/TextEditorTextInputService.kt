@@ -6,7 +6,7 @@ import com.darkrockstudios.texteditor.state.TextEditorState
 /**
  * Platform-specific text input service that handles IME integration.
  * On Android, this creates a PlatformTextInputMethodRequest with an InputConnection.
- * Desktop, iOS, and WASM start the skiko request shared in `skikoMain` (composed
+ * Desktop, iOS, macOS, and WASM start the skiko request shared in `skikoMain` (composed
  * input, marked text, autocorrect, and on web and iOS plain typing too).
  *
  * @param editorToken The token [CaptureViewForIme] registered this editor under.
@@ -15,7 +15,7 @@ expect class TextEditorTextInputService(state: TextEditorState, editorToken: Any
 	/**
 	 * Starts the platform-specific input method.
 	 * On Android: opens the soft keyboard and establishes an InputConnection.
-	 * On Desktop, iOS, and WASM: starts the platform's input-method session.
+	 * On Desktop, iOS, macOS, and WASM: starts the platform's input-method session.
 	 *
 	 * This function never returns normally: it suspends until cancelled.
 	 */
@@ -25,7 +25,7 @@ expect class TextEditorTextInputService(state: TextEditorState, editorToken: Any
 /**
  * Whether a session may start with the soft keyboard asked to stay down, for input turned
  * back on under focus. On Android the request to hide cancels the session's own request
- * to show before either reaches the keyboard; desktop has no soft keyboard. On iOS and the
+ * to show before either reaches the keyboard; desktop and macOS have no soft keyboard. On iOS and the
  * web the keyboard is tied to the session's first responder or focused field.
  */
 internal expect val startsInputQuietly: Boolean

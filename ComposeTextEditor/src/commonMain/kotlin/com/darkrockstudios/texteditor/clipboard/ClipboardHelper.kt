@@ -14,7 +14,7 @@ import com.darkrockstudios.texteditor.html.DEFAULT_LINK_SCHEMES
  *
  * - Desktop: styled, as HTML for other applications and exactly within this process
  * - Android: styled, as HTML beside plain text, with the copy id in the clip's extras
- * - iOS: styled, as HTML beside plain text, with the copy id in a private type
+ * - iOS and native macOS: styled, as HTML beside plain text, with the copy id in a private type
  * - Web: styled, as HTML beside plain text, where the browser allows it
  *
  * `styles` supplies the styling that header levels are matched against when
@@ -27,7 +27,7 @@ expect object ClipboardHelper {
 	 * On Desktop, reads styled text, preferring an in-process copy and falling back
 	 * to the HTML flavor other applications provide. On the web, reads the HTML
 	 * flavor where the browser offers it. On Android, reads each item's HTML.
-	 * On iOS, reads the pasteboard's `public.html`, else its plain text.
+	 * On iOS and native macOS, reads the pasteboard's `public.html`, else its plain text.
 	 * A link in the markup keeps its look only for one of [allowedLinkSchemes].
 	 */
 	suspend fun getText(
@@ -51,7 +51,7 @@ expect object ClipboardHelper {
 	 * prove the clipboard content is still this copy.
 	 * On the web, offers HTML beside plain text where the browser allows it. On
 	 * Android, offers HTML beside the text and carries [copyId] in the clip's extras.
-	 * On iOS, offers `public.html` beside the text and [copyId] in a private type.
+	 * On iOS and native macOS, offers `public.html` beside the text and [copyId] in a private type.
 	 * [copyId] is ignored on the web.
 	 *
 	 * [html] is the markup to offer, which callers copying out of an editor supply

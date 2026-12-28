@@ -1,9 +1,6 @@
 package com.darkrockstudios.texteditor.state
 
-/**
- * Desktop-specific extensions for TextEditorState.
- * Empty implementation - desktop doesn't have IME-specific requirements.
- */
+/** Empty: no skiko platform needs anything of its own on the state. */
 @Suppress("UNUSED_PARAMETER")
 actual class PlatformTextEditorExtensions actual constructor(
 	state: TextEditorState

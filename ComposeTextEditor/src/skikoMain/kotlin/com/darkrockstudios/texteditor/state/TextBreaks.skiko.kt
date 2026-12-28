@@ -4,7 +4,7 @@ import org.jetbrains.skia.BreakIterator
 import org.jetbrains.skia.icu.CharProperties
 
 /**
- * Skia's ICU, bundled with skiko on desktop, iOS, and wasm, and the iterator
+ * Skia's ICU, bundled with skiko on desktop, iOS, macOS, and wasm, and the iterator
  * `BasicTextField` steps by on these platforms. The JDK's own break iterator is
  * not used on desktop: its clusters depend on the JDK version, and JDK 17 predates
  * emoji ZWJ sequences. Word breaks are each platform's: skia's ICU on iOS has no CJK
