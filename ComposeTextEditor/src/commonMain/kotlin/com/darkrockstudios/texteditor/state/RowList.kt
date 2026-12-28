@@ -390,6 +390,7 @@ internal class RowList private constructor(
 					LineBox(it.boxLeft, boxTop.toFloat(), it.boxWidth, it.bandHeight, it.startsBand, it.endsBand)
 				},
 				tableCell = layout.tableCellPlace,
+				spaceBefore = layout.spaceBefore,
 				spaceAfter = layout.spaceAfter,
 				blockFacts = layout.facts,
 			)
