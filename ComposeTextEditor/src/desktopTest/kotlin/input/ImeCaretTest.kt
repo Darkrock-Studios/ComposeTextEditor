@@ -6,10 +6,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.input.ImeOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.darkrockstudios.texteditor.CharLineOffset
+import com.darkrockstudios.texteditor.state.CaretAffinity
+import com.darkrockstudios.texteditor.TextEditorRange
+import com.darkrockstudios.texteditor.input.SkikoTextEditorInputMethodRequest
+import com.darkrockstudios.texteditor.input.caretRectChanges
 import com.darkrockstudios.texteditor.input.imeCaretInRoot
 import com.darkrockstudios.texteditor.input.measureCursorMetrics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,6 +92,56 @@ class ImeCaretTest {
 		waitForIdle()
 		val away = assertNotNull(test.runOnIdle { state.imeCaretInRoot() })
 		assertFalse(away.topVisible || away.bottomVisible)
+	}
+
+	@Test
+	fun `a scroll and a reflow each report the caret's new rectangle`() = editorUiTest(
+		initialText = AnnotatedString((1..60).joinToString("\n") { "line $it" }),
+	) {
+		test.runOnIdle { state.cursor.updatePosition(CharLineOffset(3, 0)) }
+		waitForIdle()
+		val rects = mutableListOf<Rect?>()
+		val request = SkikoTextEditorInputMethodRequest(state, ImeOptions.Default)
+		val watching = CoroutineScope(Dispatchers.Unconfined).launch { state.caretRectChanges(request).collect { rects += it } }
+		val top = assertNotNull(rects.single()).top
+
+		test.runOnIdle { state.scrollState.scrollTo(5) }
+		waitForIdle()
+		assertEquals(top - 5f, rects.last()?.top)
+
+		test.runOnIdle {
+			state.addStyleSpan(TextEditorRange(CharLineOffset(1, 0), CharLineOffset(1, 4)), SpanStyle(fontSize = 60.sp))
+		}
+		waitForIdle()
+		watching.cancel()
+		assertEquals(CharLineOffset(3, 0), state.cursorPosition)
+		assertTrue(assertNotNull(rects.last()).top > top, "the taller line above pushed the caret down: $rects")
+	}
+
+	@Test
+	fun `a caret that changes rows or sides at one offset reports its new rectangle`() = editorUiTest(
+		initialText = AnnotatedString("word ".repeat(40) + "\nabc \u05D0\u05D1\u05D2"),
+	) {
+		val wrap = CharLineOffset(0, state.lineOffsets[1].wrapStartsAtIndex)
+		val turn = CharLineOffset(1, 4)
+		test.runOnIdle { state.cursor.updatePosition(wrap, CaretAffinity.Downstream) }
+		waitForIdle()
+		val rects = mutableListOf<Rect?>()
+		val request = SkikoTextEditorInputMethodRequest(state, ImeOptions.Default)
+		val watching = CoroutineScope(Dispatchers.Unconfined).launch { state.caretRectChanges(request).collect { rects += it } }
+		val nextRow = assertNotNull(rects.single())
+
+		test.runOnIdle { state.cursor.updatePosition(wrap, CaretAffinity.Upstream) }
+		waitForIdle()
+		assertTrue(assertNotNull(rects.last()).top < nextRow.top, "the caret went up to the row's end: $rects")
+
+		test.runOnIdle { state.cursor.updatePosition(turn, CaretAffinity.Downstream, runSide = CaretAffinity.Upstream) }
+		waitForIdle()
+		val leftToRight = assertNotNull(rects.last())
+		test.runOnIdle { state.cursor.updatePosition(turn, CaretAffinity.Downstream, runSide = CaretAffinity.Downstream) }
+		waitForIdle()
+		watching.cancel()
+		assertTrue(assertNotNull(rects.last()).left > leftToRight.left, "the caret went to the Hebrew's right edge: $rects")
 	}
 
 	@Test

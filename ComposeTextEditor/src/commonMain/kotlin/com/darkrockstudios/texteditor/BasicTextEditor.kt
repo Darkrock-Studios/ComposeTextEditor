@@ -665,7 +665,7 @@ internal fun Modifier.requestFocusOnPress(
 		val down = awaitAnyPress(PointerEventPass.Initial)
 		if (currentEvent.isMouseLike(down)) {
 			focusRequester.requestFocus()
-			if (!currentEvent.buttons.isSecondaryPressed) onRequestInput()
+			if (!currentEvent.heldButtons.isSecondaryPressed) onRequestInput()
 			return@awaitEachGesture
 		}
 

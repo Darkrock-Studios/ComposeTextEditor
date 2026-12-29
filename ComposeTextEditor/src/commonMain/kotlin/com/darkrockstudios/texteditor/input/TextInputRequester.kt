@@ -1,5 +1,6 @@
 package com.darkrockstudios.texteditor.input
 
+import androidx.compose.ui.input.key.KeyEvent
 import com.darkrockstudios.texteditor.state.FocusedEditor
 
 /**
@@ -11,6 +12,12 @@ import com.darkrockstudios.texteditor.state.FocusedEditor
  */
 internal class TextInputRequester {
 	internal var node: TextEditorInputModifierNode? = null
+
+	/**
+	 * Offers a key no binding claimed to the platform's input method, where the editor drives
+	 * that itself (native macOS): true when it took the key. Null outside an input session.
+	 */
+	var typeThroughInputMethod: ((KeyEvent) -> Boolean)? = null
 
 	fun requestInput() {
 		node?.requestInput()

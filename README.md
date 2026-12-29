@@ -6,7 +6,7 @@
 [![API Docs](https://img.shields.io/badge/docs-API_reference-blue.svg)](https://darkrock-studios.github.io/ComposeTextEditor/api/)
 
 [![KMP](https://img.shields.io/badge/platforms:-blue.svg?logo=kotlin)](http://kotlinlang.org)
-![badge-jvm] ![badge-android] ![badge-wasm] ![badge-ios]
+![badge-jvm] ![badge-android] ![badge-wasm] ![badge-ios] ![badge-mac-arm]
 
 Compose has been missing a **Rich Text Editor** since its inception.
 I've [taken a crack](https://github.com/Wavesonics/richtext-compose-multiplatform) at this
@@ -101,6 +101,7 @@ inside text or links (3).
 | Desktop (JVM) | Supported |
 | Android | Supported |
 | iOS | Beta: typing, autocorrect, CJK composition, the edit menu, loupe and touch handles |
+| macOS (Kotlin/Native, Apple silicon) | Experimental, as Compose's own native macOS target is: typing, dead keys, input methods, Mac shortcuts and the rich clipboard; no drag and drop. Not in the spell check addon yet |
 | WASM | Beta: typing, IME composition, the rich clipboard and drag and drop |
 
 ## Want to try it?
@@ -139,6 +140,10 @@ tested in [docs/TESTING.md](docs/TESTING.md).
 On iOS, host the Compose view with `.ignoresSafeArea(.keyboard)` in SwiftUI, as the
 Compose Multiplatform template does. The editor keeps its caret above the keyboard itself;
 letting SwiftUI shrink the view as well moves the content twice.
+
+For native macOS, the Compose Gradle plugin asks for
+`org.jetbrains.compose.experimental.macos.enabled=true` in `gradle.properties`. The JVM
+desktop target covers macOS without it.
 
 On Android, declare `android:windowSoftInputMode="adjustResize"` on the activity, as
 Compose apps should; otherwise Android also pans the whole window to the caret. The

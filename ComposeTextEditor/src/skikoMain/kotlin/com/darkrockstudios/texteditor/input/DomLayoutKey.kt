@@ -43,18 +43,38 @@ internal fun KeyEvent.layoutKeyFromCodePoint(): Key {
 	val codePoint = utf16CodePoint
 	return when {
 		codePointIsKeyCode -> key
-		codePoint in 'a'.code..'z'.code -> letterKey(codePoint - 'a'.code)
-		codePoint in 'A'.code..'Z'.code -> letterKey(codePoint - 'A'.code)
-		!key.isLetterKey() || isAltPressed -> key
-		!codePoint.isLatinLetter() && codePoint.isLetterOrMark() -> key
+		isAltPressed && codePoint.asciiLetterIndex() == null -> key
+		else -> keyTyping(codePoint, position = key)
+	}
+}
+
+/**
+ * The key a chord is matched on where the active layout types [codePoint] on the key named
+ * [position]: the rules [layoutKeyFromCodePoint] describes, which native macOS shares.
+ */
+internal fun keyTyping(codePoint: Int, position: Key): Key {
+	val letter = codePoint.asciiLetterIndex()
+	return when {
+		letter != null -> LETTER_KEYS[letter]
+		!position.isLetterKey() -> position
+		!codePoint.isLatinLetter() && codePoint.isLetterOrMark() -> position
 		else -> Key((UNICODE_KEY_CODE_BASE + codePoint).toLong())
 	}
 }
 
-/** Desktop (AWT's `VK_A` to `VK_Z`) and the web (the DOM's key codes) both number A to Z consecutively. */
-private fun letterKey(index: Int): Key = Key(Key.A.keyCode + index)
+private fun Int.asciiLetterIndex(): Int? = when (this) {
+	in 'a'.code..'z'.code -> this - 'a'.code
+	in 'A'.code..'Z'.code -> this - 'A'.code
+	else -> null
+}
 
-internal fun Key.isLetterKey(): Boolean = keyCode in Key.A.keyCode..Key.Z.keyCode
+/** A to Z, by name: native macOS numbers them by position, not in order. */
+private val LETTER_KEYS = listOf(
+	Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
+	Key.N, Key.O, Key.P, Key.Q, Key.R, Key.S, Key.T, Key.U, Key.V, Key.W, Key.X, Key.Y, Key.Z,
+)
+
+internal fun Key.isLetterKey(): Boolean = this in LETTER_KEYS
 
 /** A Latin-script letter above ASCII; Kotlin has no Unicode script outside the JVM. */
 private fun Int.isLatinLetter(): Boolean {

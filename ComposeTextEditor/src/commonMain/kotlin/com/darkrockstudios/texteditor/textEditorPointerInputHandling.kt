@@ -254,10 +254,10 @@ private fun Modifier.handleMouseInput(
 		val downAt = down.inContent(origin)
 		touchToolbar?.hide()
 
-		val buttons = press.buttons
+		val buttons = press.heldButtons
 		when {
 			(buttons.isPrimaryPressed && !buttons.isSecondaryPressed) || !buttons.areAnyPressed -> {
-				val isShiftPressed = press.keyboardModifiers.isShiftPressed
+				val isShiftPressed = press.heldModifiers.isShiftPressed
 				val clicks = clickCounter.register(down)
 				val placesCaret = clicks == 1 && !isShiftPressed
 				// Before anything under the pointer is read, so a behavior's edit is laid out first.
@@ -310,7 +310,7 @@ private fun Modifier.handleMouseInput(
 					return@awaitEachGesture
 				}
 				val released = ClickTarget.at(state, releasedAt)
-				val modifiers = currentEvent.keyboardModifiers
+				val modifiers = currentEvent.heldModifiers
 				if (pressed.span != null && pressed.span == released.span) {
 					onSpanClick?.invoke(
 						RichSpanClick(pressed.span, SpanClickType.PRIMARY_CLICK, releasedAt, modifiers)
@@ -327,7 +327,7 @@ private fun Modifier.handleMouseInput(
 					state,
 					downAt,
 					SpanClickType.SECONDARY_CLICK,
-					press.keyboardModifiers,
+					press.heldModifiers,
 					onSpanClick,
 					hasCaret,
 				)
@@ -600,8 +600,8 @@ internal fun Modifier.textEditorPointerIcon(
 			while (true) {
 				val event = awaitPointerEvent(PointerEventPass.Initial)
 				val change = event.changes.firstOrNull() ?: continue
-				if (change.type != PointerType.Mouse || event.buttons.areAnyPressed) continue
-				icon = pointerIconAt(state, change.inContent(contentOrigin()), event.keyboardModifiers, links, default, tasks)
+				if (change.type != PointerType.Mouse || event.heldButtons.areAnyPressed) continue
+				icon = pointerIconAt(state, change.inContent(contentOrigin()), event.heldModifiers, links, default, tasks)
 			}
 		}
 	}
@@ -622,7 +622,7 @@ internal fun Modifier.linkClickHandling(
 		awaitEachGesture {
 			val down = awaitFirstDown(requireUnconsumed = false)
 			// Android's awaitFirstDown answers every mouse button; only the primary one clicks.
-			val buttons = currentEvent.buttons
+			val buttons = currentEvent.heldButtons
 			if (buttons.areAnyPressed && !buttons.isPrimaryPressed) return@awaitEachGesture
 			val origin = contentOrigin()
 			val link = ClickTarget.at(state, down.inContent(origin)).link ?: return@awaitEachGesture
@@ -632,7 +632,7 @@ internal fun Modifier.linkClickHandling(
 				if (event.leavesTap(down, change, touchSlop)) return@awaitEachGesture
 				if (!change.pressed) {
 					val opens = if (currentEvent.isMouseLike(down)) {
-						links.opensOnClick(currentEvent.keyboardModifiers)
+						links.opensOnClick(currentEvent.heldModifiers)
 					} else {
 						links.opensOnTap
 					}
@@ -1020,7 +1020,7 @@ private fun Modifier.handleTouchInteractions(
 									state,
 									releasedAt,
 									SpanClickType.TAP,
-									event.keyboardModifiers,
+									event.heldModifiers,
 									onSpanClick,
 									hasCaret,
 									pressedAt = downAt,

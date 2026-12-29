@@ -15,7 +15,7 @@ import com.darkrockstudios.texteditor.state.screenInput
 /**
  * Shared IME edit operations used by every platform that drives the editor
  * through a platform input-method connection: the Android `InputConnection` and
- * the skiko `PlatformTextInputMethodRequest` shared by desktop, iOS, and web.
+ * the skiko `PlatformTextInputMethodRequest` shared by the rest.
  *
  * Centralizing these keeps composing-region and cursor semantics byte-for-byte
  * identical across platforms. Each function mutates [TextEditorState] the way the

@@ -43,7 +43,8 @@ plain rich text demo does not. Each module is published under
 Four places list the modules by name and each names the new one: the root
 `build.gradle.kts` Dokka aggregate, `deploy.yml` (assemble, publish, and the
 summary), the desktop macOS and Windows jobs of `ci-build.yml` (the desktop
-suites), and its iOS job (the iOS compile and simulator tests).
+suites), its iOS job (the iOS compile and simulator tests), and its macOS job (the
+native macOS compile and tests).
 
 A fifth artifact, `composetexteditor-bom` (`ComposeTextEditorBom`), holds no
 code: it is a platform that pins the four modules to its own version, so a host
