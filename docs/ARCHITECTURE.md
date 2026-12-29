@@ -149,7 +149,7 @@ on.
   the *typing styles*: the set of `SpanStyle`s the next typed character will
   carry, derived from the text around the caret or toggled by toolbar actions.
   The caret moves by grapheme cluster, never by UTF-16 unit: `TextBreaks`
-  wraps the platform's ICU break iterators (skia's on desktop, iOS and web,
+  wraps the platform's ICU break iterators (skia's on desktop, iOS, macOS and web,
   `android.icu` on Android) behind one `expect`, and every motion, forward
   delete, and hit test snaps through it. Backspace is the one asymmetric edit:
   it removes the previous code point, or a whole emoji sequence, as
@@ -309,7 +309,8 @@ composing-region and cursor semantics are byte-for-byte identical on every
 platform; the per-platform adapters are pure translation. There are two of
 them: the Android `InputConnection`, and one skiko
 `PlatformTextInputMethodRequest` in the `skikoMain` source set shared by
-desktop, iOS, and web, each contributing only its `ImeOptions`. State flows out,
+desktop, iOS, native macOS, and web, each contributing only its `ImeOptions`
+(native macOS also drives the input method, which Compose's window there does not). State flows out,
 because an IME keeps its own mirror of the text around the cursor and will
 issue commands against a stale buffer unless it is told about every change.
 On Android every report goes through one flush that compares the finished state
