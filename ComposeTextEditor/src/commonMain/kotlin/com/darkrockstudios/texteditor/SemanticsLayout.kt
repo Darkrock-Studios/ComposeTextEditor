@@ -152,7 +152,11 @@ internal class SemanticsLayout(private val state: TextEditorState) {
 			val layout = rows.layoutOf(line)
 			val next = rows.layoutOf(line + 1)
 			val lastRow = layout.rowCount - 1
-			val step = layout.rowTops[lastRow + 1] - layout.rowTops[lastRow] + layout.spaceAfter + next.spaceBefore
+			// Cell padding belongs to each line, but table spacing belongs to the band boundary.
+			val afterBand = layout.placement?.takeIf { it.endsBand }?.spaceAfter ?: 0f
+			val beforeBand = next.placement?.takeIf { it.startsBand }?.spaceBefore ?: 0f
+			val step = layout.rowTops[lastRow + 1] - layout.rowTops[lastRow] +
+				layout.spaceAfter + afterBand + beforeBand + next.spaceBefore
 			// A placeholder can only make a row taller than its text.
 			if (step > layout.layout.multiParagraph.getLineHeight(lastRow) + 0.5f) steps += RowStep(line, step)
 		}

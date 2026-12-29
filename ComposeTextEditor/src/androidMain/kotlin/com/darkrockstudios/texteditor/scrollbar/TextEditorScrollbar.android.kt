@@ -12,20 +12,29 @@ actual fun TextEditorScrollbar(
 	modifier: Modifier,
 	scrollState: TextEditorScrollState,
 	content: @Composable (modifier: Modifier) -> Unit
+) = EditorVerticalScrollbarContainer(modifier, scrollState, showScrollbar = true, content)
+
+@Composable
+internal actual fun EditorVerticalScrollbarContainer(
+	modifier: Modifier,
+	scrollState: TextEditorScrollState,
+	showScrollbar: Boolean,
+	content: @Composable (modifier: Modifier) -> Unit,
 ) {
 	Box(modifier = modifier) {
 		content(Modifier)
 
-		val onSurface = MaterialTheme.colorScheme.onSurface
-		ScrollIndicator(
-			scrollState = scrollState,
-			thumbColor = onSurface.copy(alpha = 0.38f),
-			trackColor = onSurface.copy(alpha = 0.12f),
-			width = 4.dp,
-		)
+		if (showScrollbar) {
+			val onSurface = MaterialTheme.colorScheme.onSurface
+			ScrollIndicator(
+				scrollState = scrollState,
+				thumbColor = onSurface.copy(alpha = 0.38f),
+				trackColor = onSurface.copy(alpha = 0.12f),
+				width = 4.dp,
+			)
+		}
 	}
 }
-
 /** The same indicator along the bottom edge for a sideways scroll. */
 @Composable
 internal actual fun EditorHorizontalScrollbar(scrollState: TextEditorScrollState, modifier: Modifier) {

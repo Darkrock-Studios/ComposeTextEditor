@@ -1,6 +1,7 @@
 package com.darkrockstudios.texteditor.input
 
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -8,6 +9,8 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextEditingScope
+import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CValue
@@ -44,6 +47,7 @@ import platform.darwin.dispatch_get_main_queue
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class, ExperimentalComposeUiApi::class)
 internal class TextInputView(
+	private val state: TextEditorState,
 	private val request: PlatformTextInputMethodRequest,
 ) : NSView(NSMakeRect(0.0, 0.0, 0.0, 0.0)), NSTextInputClientProtocol {
 	/** The view this one stands in for, which handles the keys no input method takes. */
@@ -144,7 +148,7 @@ internal class TextInputView(
 		composing = false
 		val text = plainText(string)
 		request.editText {
-			replacementRange.toTextRange()?.let { setComposingRegion(it.start, it.end) }
+			replacementRange.toTextRange()?.let { replaceNext(it) }
 			commitText(text, 1)
 		}
 	}
@@ -156,19 +160,25 @@ internal class TextInputView(
 		// Setting nothing over no composition would delete the selection.
 		if (text.isEmpty() && replaced == null && !hasMarkedText()) return
 		request.editText {
-			replaced?.let { setComposingRegion(it.start, it.end) }
+			replaced?.let { replaceNext(it) }
 			setComposingText(text, 1)
 		}
 		// Null when the editor's input filter refused it.
 		val marked = request.state.composition ?: return endComposition()
-		val offset = selectedRange.toTextRange()?.start ?: return
-		val caret = (marked.min + offset).coerceAtMost(marked.max)
-		if (caret != marked.max) request.editText { setSelection(caret, caret) }
+		val selected = selectedRange.toTextRange() ?: return
+		val start = (marked.min + selected.min).coerceAtMost(marked.max)
+		val end = (marked.min + selected.max).coerceAtMost(marked.max)
+		if (start != marked.max) request.editText { setSelection(start, end) }
 	}
 
 	override fun unmarkText() {
 		composing = false
-		request.editText { finishComposingText() }
+		val marked = request.state.composition
+		request.editText {
+			finishComposingText()
+			// The clause being converted was selected; the next key must not type over it.
+			if (marked != null && !request.state.selection.collapsed) setSelection(marked.max, marked.max)
+		}
 	}
 
 	/** A key the input method leaves to the application: [keyDown] and [type] hand it on. */
@@ -190,27 +200,51 @@ internal class TextInputView(
 		val length = request.state.length
 		if (proposed.start >= length) return null
 		val end = proposed.end.coerceAtMost(length)
-		actualRange?.pointed?.let {
-			it.location = proposed.start.toULong()
-			it.length = (end - proposed.start).toULong()
-		}
+		actualRange?.pointed?.set(proposed.start, end)
 		return NSAttributedString.create(string = request.state.subSequence(proposed.start, end).toString())
 	}
 
 	override fun validAttributesForMarkedText(): List<*> = emptyList<Any?>()
 
-	/** The caret, on screen: where a candidate window or accent popup opens. */
+	/** Where [range] starts, on screen: a candidate window or accent popup opens there. */
 	override fun firstRectForCharacterRange(range: CValue<NSRange>, actualRange: NSRangePointer?): CValue<NSRect> {
-		val caret = request.focusedRectInRoot()
+		val rect = rectInRoot(range.toTextRange(), actualRange)
 		val window = window
 		val host = host
-		if (caret == null || window == null || host == null) return NSMakeRect(0.0, 0.0, 0.0, 0.0)
+		if (rect == null || window == null || host == null) return NSMakeRect(0.0, 0.0, 0.0, 0.0)
 		val scale = window.backingScaleFactor
-		val top = caret.top / scale
-		val bottom = caret.bottom / scale
+		val top = rect.top / scale
+		val bottom = rect.bottom / scale
 		val y = if (host.isFlipped()) top else host.bounds.useContents { size.height } - bottom
-		val inHost = NSMakeRect(caret.left / scale, y, caret.width / scale, bottom - top)
+		val inHost = NSMakeRect(rect.left / scale, y, rect.width / scale, bottom - top)
 		return window.convertRectToScreen(host.convertRect(inHost, toView = null))
+	}
+
+	/**
+	 * [range] in root coordinates, or only its start where it runs on to another row, with
+	 * what the rectangle covers in [covered].
+	 */
+	private fun rectInRoot(range: TextRange?, covered: NSRangePointer?): Rect? {
+		val caret = request.state.selection
+		if (range == null || range.collapsed && caret.collapsed && range.start == caret.start) {
+			covered?.pointed?.set(caret.end, caret.end)
+			return request.focusedRectInRoot()
+		}
+		val canvas = state.canvasBoundsInRoot() ?: return null
+		val length = request.state.length
+		val from = range.min.coerceAtMost(length)
+		val to = range.max.coerceAtMost(length)
+		val start = state.getPositionForOffset(state.getOffsetAtCharacter(from))
+		val end = state.getPositionForOffset(state.getOffsetAtCharacter(to))
+		val oneRow = start.lineTop == end.lineTop
+		covered?.pointed?.set(from, if (oneRow) to else from)
+		val endX = if (oneRow) end.position.x else start.position.x
+		return Rect(
+			left = canvas.left + minOf(start.position.x, endX),
+			top = canvas.top + start.lineTop,
+			right = canvas.left + maxOf(start.position.x, endX),
+			bottom = canvas.top + start.lineBottom,
+		)
 	}
 
 	override fun characterIndexForPoint(point: CValue<NSPoint>): NSUInteger = NSNotFound.toULong()
@@ -220,6 +254,23 @@ internal class TextInputView(
 private fun NSEvent.typesText(): Boolean {
 	val code = characters?.firstOrNull()?.code ?: return true
 	return code >= ' '.code && code != 0x7F && code !in APPKIT_FUNCTION_KEYS
+}
+
+/** Has the next text replace [range], or go in at it when it is empty. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun TextEditingScope.replaceNext(range: TextRange) {
+	if (range.collapsed) {
+		finishComposingText()
+		setSelection(range.start, range.start)
+	} else {
+		setComposingRegion(range.start, range.end)
+	}
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun NSRange.set(start: Int, end: Int) {
+	location = start.toULong()
+	length = (end - start).toULong()
 }
 
 private fun plainText(string: Any): String = (string as? NSAttributedString)?.string ?: string.toString()

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,26 +18,36 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,8 +82,8 @@ import com.darkrockstudios.texteditor.input.placeCaretForHandwriting
 import com.darkrockstudios.texteditor.input.stylusHandwriting
 import com.darkrockstudios.texteditor.state.LocalImeInsets
 import com.darkrockstudios.texteditor.richstyle.RichSpan
+import com.darkrockstudios.texteditor.scrollbar.EditorVerticalScrollbarContainer
 import com.darkrockstudios.texteditor.scrollbar.EditorHorizontalScrollbar
-import com.darkrockstudios.texteditor.scrollbar.TextEditorScrollbar
 import com.darkrockstudios.texteditor.state.LendComposition
 import com.darkrockstudios.texteditor.state.SpanClickType
 import com.darkrockstudios.texteditor.state.TextEditorState
@@ -81,6 +92,7 @@ import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import com.darkrockstudios.texteditor.state.updateKeyboardCover
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -185,6 +197,7 @@ fun BasicTextEditor(
 
 	// The platform's own: a stretch on Android, Compose's bounce on iOS, none on desktop.
 	val overscrollEffect = rememberOverscrollEffect()
+	val isThisEditorFocused by interactionSource.collectIsFocusedAsState()
 
 	val singleLine = lineLimits == EditorLineLimits.SingleLine
 	val inputModifierElement = remember(state, clipboard, editable, keyBindings, singleLine) {
@@ -211,13 +224,27 @@ fun BasicTextEditor(
 	val contentHeightPx = remember(state) {
 		derivedStateOf { state.lineOffsets.lastOrNull()?.let { ceil(it.bandBottom).toInt() } ?: 0 }
 	}
-	val verticalPaddingPx = with(density) {
-		contentPadding.calculateTopPadding().roundToPx() + contentPadding.calculateBottomPadding().roundToPx()
+	val topPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
+	val bottomPaddingPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
+	val verticalPaddingPx = topPaddingPx + bottomPaddingPx
+	var horizontalScrollbarHeightPx by remember { mutableIntStateOf(0) }
+	var externalVerticalScroll by remember { mutableStateOf(false) }
+	val effectiveBottomPaddingPx = bottomPaddingPx + if (externalVerticalScroll) horizontalScrollbarHeightPx else 0
+	val lineLimitsModifier = remember(lineLimits, verticalPaddingPx, horizontalScrollbarHeightPx, rowHeightPx, contentHeightPx) {
+		Modifier.editorLineLimits(
+			limits = lineLimits,
+			verticalPaddingPx = verticalPaddingPx,
+			rowHeightPx = rowHeightPx,
+			contentHeightPx = { contentHeightPx.value },
+			externalExtraBottomPx = horizontalScrollbarHeightPx,
+			onExternalVerticalScrollChange = { external ->
+				if (externalVerticalScroll != external) {
+					externalVerticalScroll = external
+				}
+			},
+		)
 	}
-	val lineLimitsModifier = remember(lineLimits, verticalPaddingPx, rowHeightPx, contentHeightPx) {
-		Modifier.editorLineLimits(lineLimits, verticalPaddingPx, rowHeightPx) { contentHeightPx.value }
-	}
-
+	val bringIntoViewRequester = remember { BringIntoViewRequester() }
 	DisposableEffect(state, singleLine) {
 		if (singleLine) state.singleLineEditors++
 		onDispose { if (singleLine) state.singleLineEditors-- }
@@ -332,6 +359,85 @@ fun BasicTextEditor(
 		if (!enabled) state.selector.hideCaretHandle()
 	}
 
+	LaunchedEffect(state, externalVerticalScroll, horizontalScrollbarHeightPx) {
+		if (externalVerticalScroll) {
+			state.scrollManager.obscuredBottomPx = 0
+			state.scrollManager.scrollbarBottomPx = 0
+			state.scrollState.scrollTo(state.scrollState.minValue)
+		} else {
+			state.scrollManager.scrollbarBottomPx = horizontalScrollbarHeightPx
+		}
+	}
+
+	val currentFocused by rememberUpdatedState(isThisEditorFocused)
+
+	// The outer viewport can be smaller than the window (imePadding, a sibling spacer,
+	// or a toolbar). Reserve only its covered strip, outside the editor's own scroll range.
+	var externalCover by remember(state) { mutableIntStateOf(0) }
+	val keyboardSpace = if (!externalVerticalScroll) Modifier else Modifier.layout { measurable, constraints ->
+		val measureDensity = this
+		val child = measurable.measure(constraints)
+		val reserve = if (currentFocused) externalCover else 0
+		val height = (child.height + reserve).coerceAtMost(constraints.maxHeight)
+		layout(child.width, height) {
+			child.place(0, 0)
+			if (!isLookingAhead) {
+				val ime = if (currentFocused) imeInsets.getBottom(measureDensity) else 0
+				val parent = if (ime > 0) coordinates?.parentLayoutCoordinates else null
+				externalCover = if (parent == null) 0 else {
+					val bottom = state.windowBottomInRoot?.invoke() ?: parent.findRootCoordinates().size.height.toFloat()
+					val viewport = parent.boundsInRoot()
+					// A rectangle taller than the viewport aligns its top instead of its bottom.
+					// Leave a pixel for rounding the caret's bottom up.
+					val margin = maxOf(effectiveBottomPaddingPx.toFloat(), rowHeightPx * 0.5f)
+					val room = (viewport.height - ceil(rowHeightPx + topPaddingPx + margin) - 1).toInt().coerceAtLeast(0)
+					ceil(viewport.bottom - (bottom - ime)).toInt().coerceIn(0, minOf(ime, room))
+				}
+			}
+		}
+	}
+
+	// Decorations and late image loads are not caret actions. A pending lazy reshape
+	// may still move the caret, so check once more when that particular reshape ends.
+	LaunchedEffect(state, bringIntoViewRequester, externalVerticalScroll, enabled, topPaddingPx, effectiveBottomPaddingPx, rowHeightPx, density) {
+		if (!enabled || !externalVerticalScroll) return@LaunchedEffect
+		fun caretRect(): Rect {
+			val metrics = state.getPositionForOffset(state.cursorPosition, state.cursor.affinity)
+			val height = metrics.height.takeIf { it > 0f } ?: rowHeightPx
+			val margin = maxOf(effectiveBottomPaddingPx.toFloat(), height * 0.5f)
+			val top = (metrics.position.y - topPaddingPx).coerceAtLeast(0f)
+			val bottom = ceil(metrics.position.y + height + margin) + externalCover
+			val x = metrics.position.x.coerceIn(0f, (state.viewportSize.width - 1f).coerceAtLeast(0f))
+			return Rect(x, top, x + 1f, bottom)
+		}
+		var previousIme = 0
+		merge(
+			snapshotFlow {
+				if (!currentFocused) null else Triple(state.cursorPosition, state.cursor.affinity, state.textRevision)
+			},
+			snapshotFlow { if (currentFocused) imeInsets.getBottom(density) else 0 }.filter { height ->
+				// Dismissing the keyboard after scrolling away must not jump back to the caret.
+				val rising = height > previousIme
+				previousIme = height
+				rising
+			},
+		).collectLatest {
+			if (!currentFocused) return@collectLatest
+			// The new editor height has to reach the parent's scroll range first.
+			withFrameNanos { }
+			withFrameNanos { }
+			if (!currentFocused) return@collectLatest
+			val pending = state.pendingReshape
+			val rect = caretRect()
+			bringIntoViewRequester.bringIntoView(rect)
+			if (pending == null) return@collectLatest
+			pending.join()
+			if (pending.isCancelled || !currentFocused) return@collectLatest
+			withFrameNanos { }
+			val settled = caretRect()
+			if (currentFocused && settled.bottom != rect.bottom) bringIntoViewRequester.bringIntoView(settled)
+		}
+	}
 	RelayoutBlocksOnHeightChange(state)
 
 	TextEditorContextMenuProvider(
@@ -340,10 +446,8 @@ fun BasicTextEditor(
 		strings = contextMenuStrings,
 		enabled = editable,
 	) {
-		TextEditorScrollbar(
-			modifier = menuPlacement.modifier.then(modifier).then(lineLimitsModifier),
-			scrollState = state.scrollState,
-		) { editorModifier ->
+		val outerModifier = menuPlacement.modifier.then(modifier).then(keyboardSpace).then(lineLimitsModifier)
+		val editorBody: @Composable (Modifier) -> Unit = { editorModifier ->
 			// The sideways scrollbar lies over the text beside the editor's own box, so a press
 			// on it neither focuses the editor nor places the caret.
 			Box(editorModifier) {
@@ -366,14 +470,25 @@ fun BasicTextEditor(
 						.then(semanticsModifier)
 						.fillMaxSize()
 						// Outside the overscroll, which can move the canvas.
-						.measuresKeyboardCover(state, imeInsetsProvider)
-						.overscroll(overscrollEffect)
-						.scrollable(
-							orientation = Orientation.Vertical,
-							reverseDirection = false,
-							state = state.scrollState,
-							overscrollEffect = overscrollEffect,
+						.then(
+							if (externalVerticalScroll) Modifier else Modifier.measuresKeyboardCover(state, imeInsetsProvider)
 						)
+						.then(
+							if (externalVerticalScroll) {
+								Modifier
+							} else {
+								Modifier
+									.overscroll(overscrollEffect)
+									.scrollable(
+										orientation = Orientation.Vertical,
+										reverseDirection = false,
+										state = state.scrollState,
+										overscrollEffect = overscrollEffect,
+									)
+							}
+						)
+						// A request from inside the horizontal scrollable would fight its caret animation.
+						.bringIntoViewRequester(bringIntoViewRequester)
 						// Content x is not mirrored in a right-to-left layout, and bare scrollable
 						// does not flip for one.
 						.scrollable(
@@ -445,7 +560,9 @@ fun BasicTextEditor(
 								canvasPlacement.coordinates = it
 								state.canvasLayoutCoordinates = it
 								state.canvasPositionInRoot = it.positionInRoot()
-								state.updateKeyboardCover(imeInsets.getBottom(density))
+								if (!externalVerticalScroll) {
+									state.updateKeyboardCover(imeInsets.getBottom(density))
+								}
 							}
 							.fillMaxSize()
 							.graphicsLayer {
@@ -463,12 +580,23 @@ fun BasicTextEditor(
 							.align(Alignment.BottomStart)
 							.padding(horizontalPadding)
 							.fillMaxWidth()
-							.onSizeChanged { state.scrollManager.scrollbarBottomPx = it.height },
+							.onSizeChanged { horizontalScrollbarHeightPx = it.height },
 					)
-					DisposableEffect(state) { onDispose { state.scrollManager.scrollbarBottomPx = 0 } }
+					DisposableEffect(state) {
+						onDispose {
+							horizontalScrollbarHeightPx = 0
+							state.scrollManager.scrollbarBottomPx = 0
+						}
+					}
 				}
 			}
 		}
+		EditorVerticalScrollbarContainer(
+			modifier = outerModifier,
+			scrollState = state.scrollState,
+			showScrollbar = !externalVerticalScroll,
+			content = editorBody,
+		)
 	}
 }
 

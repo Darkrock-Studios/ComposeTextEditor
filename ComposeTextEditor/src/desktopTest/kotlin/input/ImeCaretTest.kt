@@ -6,10 +6,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.input.ImeOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.darkrockstudios.texteditor.CharLineOffset
+import com.darkrockstudios.texteditor.TextEditorRange
+import com.darkrockstudios.texteditor.input.SkikoTextEditorInputMethodRequest
+import com.darkrockstudios.texteditor.input.caretRectChanges
 import com.darkrockstudios.texteditor.input.imeCaretInRoot
 import com.darkrockstudios.texteditor.input.measureCursorMetrics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,6 +91,30 @@ class ImeCaretTest {
 		waitForIdle()
 		val away = assertNotNull(test.runOnIdle { state.imeCaretInRoot() })
 		assertFalse(away.topVisible || away.bottomVisible)
+	}
+
+	@Test
+	fun `a scroll and a reflow each report the caret's new rectangle`() = editorUiTest(
+		initialText = AnnotatedString((1..60).joinToString("\n") { "line $it" }),
+	) {
+		test.runOnIdle { state.cursor.updatePosition(CharLineOffset(3, 0)) }
+		waitForIdle()
+		val rects = mutableListOf<Rect?>()
+		val request = SkikoTextEditorInputMethodRequest(state, ImeOptions.Default)
+		val watching = CoroutineScope(Dispatchers.Unconfined).launch { state.caretRectChanges(request).collect { rects += it } }
+		val top = assertNotNull(rects.single()).top
+
+		test.runOnIdle { state.scrollState.scrollTo(5) }
+		waitForIdle()
+		assertEquals(top - 5f, rects.last()?.top)
+
+		test.runOnIdle {
+			state.addStyleSpan(TextEditorRange(CharLineOffset(1, 0), CharLineOffset(1, 4)), SpanStyle(fontSize = 60.sp))
+		}
+		waitForIdle()
+		watching.cancel()
+		assertEquals(CharLineOffset(3, 0), state.cursorPosition)
+		assertTrue(assertNotNull(rects.last()).top > top, "the taller line above pushed the caret down: $rects")
 	}
 
 	@Test

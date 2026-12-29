@@ -14,6 +14,9 @@ import com.darkrockstudios.texteditor.contextmenu.TextEditorContextMenuState
 import com.darkrockstudios.texteditor.state.TextEditorState
 import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.useContents
 import platform.AppKit.NSApplication
 import platform.AppKit.NSApplicationActivationPolicy
@@ -27,21 +30,26 @@ import platform.AppKit.NSEventTypeKeyDown
 import platform.AppKit.NSEventTypeKeyUp
 import platform.AppKit.NSEventTypeLeftMouseDown
 import platform.AppKit.NSEventTypeLeftMouseUp
+import platform.AppKit.NSTextInputContext
 import platform.AppKit.NSWindow
 import platform.AppKit.nextEventMatchingMask
 import platform.AppKit.postEvent
 import platform.AppKit.sendEvent
+import platform.CoreFoundation.CFRelease
+import platform.CoreGraphics.CGEventCreateKeyboardEvent
+import platform.CoreGraphics.CGEventSetFlags
 import platform.Foundation.NSDate
 import platform.Foundation.NSDefaultRunLoopMode
 import platform.Foundation.NSMakePoint
 import platform.Foundation.NSMakeRange
 import platform.Foundation.NSNotFound
+import platform.Foundation.NSRange
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * The editor in a real Compose window, driven by AppKit events through the application's
@@ -55,7 +63,12 @@ class EditorWindowMacosTest {
 	private val shown = mutableStateOf(true)
 	private val menu = TextEditorContextMenuState()
 
-	private val inputView: TextInputView get() = assertIs<TextInputView>(window.firstResponder)
+	private val inputView: TextInputView get() = window.firstResponder as? TextInputView ?: fail("no input view; $focus")
+	/** Where AppKit sends input, for a failure's message: a CI session may never activate the application. */
+	private val focus: String
+		get() = "active=${app.active} key=${window.keyWindow} responder=${window.firstResponder} " +
+			"context=${NSTextInputContext.currentInputContext?.client} " +
+			"source=${NSTextInputContext.currentInputContext?.selectedKeyboardInputSource}"
 	private val text: String get() = state.getAllPlainText()
 
 	private fun open(initial: String = "") {
@@ -71,8 +84,10 @@ class EditorWindowMacosTest {
 			}
 		}
 		pumpUntil("the editor takes input") { state.hasInputSession && state.viewportSize.width > 1f }
-		// The first key would do this too; the window is not key under a test runner.
-		pump()
+		// Dead keys belong to the active application.
+		app.activateIgnoringOtherApps(true)
+		window.makeKeyAndOrderFront(null)
+		repeat(20) { if (!app.active || !window.keyWindow) pump() }
 	}
 
 	@AfterTest
@@ -117,11 +132,18 @@ class EditorWindowMacosTest {
 	private fun click(at: CharLineOffset, flags: ULong = 0u) {
 		val density = window.backingScaleFactor
 		val caret = state.getPositionForOffset(at)
-		val height = window.contentView!!.frame.useContents { size.height }
+		val view = window.contentView!!
+		val height = view.frame.useContents { size.height }
 		val point = NSMakePoint(caret.position.x / density + 1, height - caret.position.y / density - 8)
 		for (type in listOf(NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp)) {
-			val event = NSEvent.mouseEventWithType(type, point, flags, 0.0, window.windowNumber, null, 0, 1, 1f)
-			app.postEvent(event!!, atStart = false)
+			val event = NSEvent.mouseEventWithType(type, point, flags, 0.0, window.windowNumber, null, 0, 1, 1f)!!
+			// Not through the window, which keeps an inactive application's clicks from its views.
+			if (type == NSEventTypeLeftMouseDown) {
+				window.makeFirstResponder(view)
+				view.mouseDown(event)
+			} else {
+				view.mouseUp(event)
+			}
 		}
 		pump()
 	}
@@ -138,15 +160,57 @@ class EditorWindowMacosTest {
 		assertTrue(window.firstResponder is TextInputView)
 	}
 
+	/** A key as the window server sends it, whose characters the keyboard layout fills in. */
+	private fun systemKey(code: Int, flags: ULong = 0u) {
+		for (down in listOf(true, false)) app.postEvent(systemEvent(code, down, flags), atStart = false)
+		pump()
+	}
+
+	private fun systemEvent(code: Int, down: Boolean, flags: ULong): NSEvent {
+		val event = CGEventCreateKeyboardEvent(null, code.toUShort(), down)
+		CGEventSetFlags(event, flags)
+		return NSEvent.eventWithCGEvent(event)!!.also { CFRelease(event) }
+	}
+
+	/** Option+e as AppKit builds it for this window, where [systemKey]'s names none. */
+	private fun deadKey() = key(14, "", "e", flags = NSEventModifierFlagOption)
+
+	/**
+	 * What becomes of Option+e pressed again once one was lost: through the queue, by each
+	 * way of building the event, then handed to the input method directly.
+	 */
+	private fun deadKeyReport(): String {
+		val option = NSEventModifierFlagOption
+		return listOf<Pair<String, () -> Any?>>(
+			"queued system" to { systemKey(14, option) },
+			"queued built" to { deadKey() },
+			"direct" to { inputView.inputContext?.handleEvent(systemEvent(14, true, option)) },
+		).joinToString { (name, press) -> "$name: ${press()} text='$text' composing=${state.composingRange}" }
+	}
+
+	private fun assertAccentComposes(before: String, press: () -> Unit) {
+		val responder = "${window.firstResponder}"
+		press()
+		if (state.composingRange == null) {
+			fail("no accent is composing: '$text'; responder before=$responder; $focus; ${deadKeyReport()}")
+		}
+		key(14, "e")
+
+		assertEquals("${before}é", text)
+		assertEquals(null, state.composingRange)
+	}
+
 	@Test
 	fun anOptionDeadKeyComposesWithTheNextLetter() {
 		open()
-		key(14, "", "e", NSEventModifierFlagOption)
-		assertTrue(state.composingRange != null, "the accent is composing: '$text'")
-		key(14, "e")
+		assertAccentComposes("") { systemKey(14, NSEventModifierFlagOption) }
+	}
 
-		assertEquals("é", text)
-		assertEquals(null, state.composingRange)
+	@Test
+	fun aDeadKeyAfterALetterComposesWithTheNextLetter() {
+		open()
+		key(7, "x")
+		assertAccentComposes("x") { deadKey() }
 	}
 
 	@Test
@@ -214,8 +278,8 @@ class EditorWindowMacosTest {
 
 	@Test
 	fun theCaretFollowsTheInputMethodIntoItsMarkedText() {
-		open("x")
-		key(119, "\uF72B")
+		open()
+		key(7, "x")
 		inputView.setMarkedText("にほん", NSMakeRange(1u, 0u), unset)
 
 		assertEquals(CharLineOffset(0, 2), state.cursorPosition)
@@ -223,6 +287,44 @@ class EditorWindowMacosTest {
 
 		inputView.setMarkedText("にっほん", NSMakeRange(2u, 0u), unset)
 		assertEquals("xにっほん", text)
+	}
+
+	@Test
+	fun theClauseBeingConvertedIsSelectedUntilItIsUnmarked() {
+		open()
+		key(7, "x")
+		inputView.setMarkedText("日本語", NSMakeRange(1u, 2u), unset)
+		inputView.selectedRange().useContents { assertEquals(2uL to 2uL, location to length) }
+
+		inputView.unmarkText()
+		key(7, "x")
+		assertEquals("x日本語x", text)
+	}
+
+	@Test
+	fun anEmptyReplacementRangeInsertsWhereItIs() {
+		open()
+		key(7, "x")
+		inputView.insertText("a", NSMakeRange(0u, 0u))
+
+		assertEquals("ax", text)
+	}
+
+	@Test
+	fun aRangesRectangleIsOnItsOwnRow() {
+		open("one\ntwo")
+		key(4, "h")
+		memScoped {
+			val covered = alloc<NSRange>()
+			val first = inputView.firstRectForCharacterRange(NSMakeRange(0u, 2u), covered.ptr)
+			assertEquals(0uL to 2uL, covered.location to covered.length)
+			val second = inputView.firstRectForCharacterRange(NSMakeRange(5u, 1u), null)
+			assertTrue(first.useContents { origin.y } > second.useContents { origin.y })
+			assertTrue(first.useContents { size.width } > 0.0)
+
+			inputView.firstRectForCharacterRange(NSMakeRange(1u, 6u), covered.ptr)
+			assertEquals(1uL to 0uL, covered.location to covered.length)
+		}
 	}
 
 	/** What the press-and-hold popup sends for the accent picked. */

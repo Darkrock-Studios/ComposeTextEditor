@@ -89,6 +89,7 @@ class ParagraphFormatTest {
 
 		assertEquals(listOf(0f, 28f, 52f, 72f, 92f), state.rowTops())
 		assertEquals(28f, state.lineOffsets[1].paragraphTop)
+		assertEquals(8f, state.lineOffsets[1].spaceBefore)
 		assertNotNull(state.paragraphFormat(1))
 		assertNull(state.paragraphFormat(2))
 
