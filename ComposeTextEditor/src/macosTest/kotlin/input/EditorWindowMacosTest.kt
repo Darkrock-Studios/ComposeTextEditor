@@ -35,6 +35,9 @@ import platform.AppKit.NSWindow
 import platform.AppKit.nextEventMatchingMask
 import platform.AppKit.postEvent
 import platform.AppKit.sendEvent
+import platform.CoreFoundation.CFRelease
+import platform.CoreGraphics.CGEventCreateKeyboardEvent
+import platform.CoreGraphics.CGEventSetFlags
 import platform.Foundation.NSDate
 import platform.Foundation.NSDefaultRunLoopMode
 import platform.Foundation.NSMakePoint
@@ -157,12 +160,37 @@ class EditorWindowMacosTest {
 		assertTrue(window.firstResponder is TextInputView)
 	}
 
+	/** A key as the window server sends it, whose characters the keyboard layout fills in. */
+	private fun systemKey(code: Int, flags: ULong = 0u) {
+		for (down in listOf(true, false)) app.postEvent(systemEvent(code, down, flags), atStart = false)
+		pump()
+	}
+
+	private fun systemEvent(code: Int, down: Boolean, flags: ULong): NSEvent {
+		val event = CGEventCreateKeyboardEvent(null, code.toUShort(), down)
+		CGEventSetFlags(event, flags)
+		return NSEvent.eventWithCGEvent(event)!!.also { CFRelease(event) }
+	}
+
+	/** What the input method makes of Option+e handed to it directly, by each way of building the event. */
+	private fun deadKeyReport(): String {
+		val option = NSEventModifierFlagOption
+		val built = NSEvent.keyEventWithType(
+			NSEventTypeKeyDown, NSMakePoint(0.0, 0.0), option, 0.0, window.windowNumber, null, "", "e", false, 14u,
+		)!!
+		return listOf("system" to systemEvent(14, true, option), "built" to built).joinToString { (name, event) ->
+			val handled = inputView.inputContext?.handleEvent(event)
+			"$name: characters='${event.characters}' window=${event.window != null} handled=$handled " +
+				"text='$text' composing=${state.composingRange}"
+		}
+	}
+
 	@Test
 	fun anOptionDeadKeyComposesWithTheNextLetter() {
 		open()
-		key(14, "", "e", NSEventModifierFlagOption)
-		assertTrue(state.composingRange != null, "the accent is composing: '$text'; $focus")
-		key(14, "e")
+		systemKey(14, NSEventModifierFlagOption)
+		if (state.composingRange == null) fail("no accent is composing: '$text'; $focus; ${deadKeyReport()}")
+		systemKey(14)
 
 		assertEquals("é", text)
 		assertEquals(null, state.composingRange)
