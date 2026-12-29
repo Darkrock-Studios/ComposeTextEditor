@@ -78,7 +78,7 @@ the platform-agnostic contract the editor talks to. This module ships two adapte
   [SymSpell](https://github.com/Wavesonics/SymSpellKt) library. Pure Kotlin, works on
   every target (including Wasm); you supply the dictionary.
 - `PlatformEditorSpellChecker` — delegates to the operating system's native spell
-  checker (desktop, Android, iOS).
+  checker (desktop, Android, iOS, native macOS).
 
 Construct whichever fits the target and pass it in:
 
@@ -87,7 +87,7 @@ Construct whichever fits the target and pass it in:
 val symSpell = SymSpell(SpellCheckSettings(topK = 5)).apply { /* load a dictionary */ }
 val checker: EditorSpellChecker = SymSpellEditorSpellChecker(symSpell)
 
-// Or the OS checker on desktop / Android / iOS:
+// Or the OS checker on desktop / Android / iOS / native macOS:
 val checker: EditorSpellChecker = PlatformEditorSpellChecker(platformSpellChecker)
 ```
 

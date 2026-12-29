@@ -101,7 +101,7 @@ inside text or links (3).
 | Desktop (JVM) | Supported |
 | Android | Supported |
 | iOS | Beta: typing, autocorrect, CJK composition, the edit menu, loupe and touch handles |
-| macOS (Kotlin/Native, Apple silicon) | Experimental, as Compose's own native macOS target is: typing, dead keys, input methods, Mac shortcuts and the rich clipboard; no drag and drop. Not in the spell check addon yet |
+| macOS (Kotlin/Native, Apple silicon) | Experimental, as Compose's own native macOS target is: typing, dead keys, input methods, Mac shortcuts and the rich clipboard; no drag and drop |
 | WASM | Beta: typing, IME composition, the rich clipboard and drag and drop |
 
 ## Want to try it?

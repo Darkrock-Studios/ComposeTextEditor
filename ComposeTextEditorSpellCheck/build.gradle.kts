@@ -40,6 +40,7 @@ kotlin {
 
 	iosArm64()
 	iosSimulatorArm64()
+	macosArm64()
 
 	sourceSets {
 		val commonMain = getByName("commonMain") {
@@ -106,6 +107,10 @@ kotlin {
 		}
 		// iOS uses both SymSpell and platform spell checker (like Desktop and Android)
 		named("iosMain") {
+			dependsOn(symSpellMain)
+			dependsOn(platformSpellMain)
+		}
+		named("macosMain") {
 			dependsOn(symSpellMain)
 			dependsOn(platformSpellMain)
 		}
