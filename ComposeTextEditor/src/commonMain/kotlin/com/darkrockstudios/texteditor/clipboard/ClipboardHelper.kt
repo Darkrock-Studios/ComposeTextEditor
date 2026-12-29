@@ -15,6 +15,7 @@ import com.darkrockstudios.texteditor.html.DEFAULT_LINK_SCHEMES
  * - Desktop: styled, as HTML for other applications and exactly within this process
  * - Android: styled, as HTML beside plain text, with the copy id in the clip's extras
  * - iOS and native macOS: styled, as HTML beside plain text, with the copy id in a private type
+ * - Native Linux: plain text, with the last copy made in this process kept styled
  * - Web: styled, as HTML beside plain text, where the browser allows it
  *
  * `styles` supplies the styling that header levels are matched against when

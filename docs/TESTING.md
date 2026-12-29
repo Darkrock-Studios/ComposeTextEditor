@@ -11,6 +11,7 @@
 | Android host tests | `./gradlew :ComposeTextEditor:testAndroidHostTest` | Android input logic on the JVM |
 | iOS simulator (Mac only) | `./gradlew :ComposeTextEditor:iosSimulatorArm64Test` | What only UIKit can answer |
 | Native macOS (Mac only) | `./gradlew :ComposeTextEditor:macosArm64Test` | What only AppKit can answer: the pasteboard, and the editor in a real window driven by AppKit key and mouse events, dead keys included |
+| Native Linux (Linux only) | `./gradlew :ComposeTextEditor:linuxX64Test` | The clipboard and word breaks on the native Compose build; linking needs `libfontconfig-dev` and `libgl-dev` |
 | Android emulator smoke | `./gradlew :androidApp:connectedDebugAndroidTest` | Key events and an input method's edits reach the editor on a device |
 | iOS simulator smoke (Mac only) | `xcodebuild test -project sampleAppiOS/SampleAppiOS.xcodeproj -scheme SampleAppiOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro'` | Typing in the running sample app reaches the editor and reads back through accessibility |
 | Browser | `cd browserTests && npx playwright test` | Real key presses and input method compositions in Chromium against the built wasm demo |
@@ -370,7 +371,7 @@ that need load).
 
 | Job | Runner | Runs |
 | --- | --- | --- |
-| `build` | Ubuntu | `./gradlew check`, the goldens included |
+| `build` | Ubuntu | `./gradlew check`, the goldens and native Linux tests included |
 | `desktop-macos` | macOS | The four desktop suites, Mac key bindings |
 | `macos` | macOS | The native macOS compile and tests |
 | `desktop-windows` | Windows | The four desktop suites |

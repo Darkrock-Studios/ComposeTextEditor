@@ -9,10 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -246,7 +242,7 @@ fun FindBar(
 								modifier = Modifier.size(clearButtonSize)
 							) {
 								Icon(
-									imageVector = Icons.Default.Clear,
+									imageVector = FindIcons.Close,
 									contentDescription = strings.clearSearch,
 									modifier = Modifier.size(clearIconSize)
 								)
@@ -285,7 +281,7 @@ fun FindBar(
 					modifier = Modifier.size(buttonSize)
 				) {
 					Icon(
-						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+						imageVector = FindIcons.ArrowLeft,
 						contentDescription = strings.previousMatch,
 						modifier = Modifier.size(iconSize)
 					)
@@ -298,7 +294,7 @@ fun FindBar(
 					modifier = Modifier.size(buttonSize)
 				) {
 					Icon(
-						imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+						imageVector = FindIcons.ArrowRight,
 						contentDescription = strings.nextMatch,
 						modifier = Modifier.size(iconSize)
 					)
@@ -310,7 +306,7 @@ fun FindBar(
 					modifier = Modifier.size(buttonSize)
 				) {
 					Icon(
-						imageVector = Icons.Default.FindReplace,
+						imageVector = FindIcons.FindReplace,
 						contentDescription = if (showReplace) strings.hideReplace else strings.showReplace,
 						modifier = Modifier.size(iconSize),
 						tint = if (showReplace) MaterialTheme.colorScheme.primary else LocalContentColor.current
@@ -323,7 +319,7 @@ fun FindBar(
 					modifier = Modifier.size(buttonSize)
 				) {
 					Icon(
-						imageVector = Icons.Default.Close,
+						imageVector = FindIcons.Close,
 						contentDescription = strings.close,
 						modifier = Modifier.size(iconSize)
 					)
@@ -397,7 +393,7 @@ fun FindBar(
 									modifier = Modifier.size(clearButtonSize)
 								) {
 									Icon(
-										imageVector = Icons.Default.Clear,
+										imageVector = FindIcons.Close,
 										contentDescription = strings.clearSearch,
 										modifier = Modifier.size(clearIconSize)
 									)
@@ -413,7 +409,7 @@ fun FindBar(
 						modifier = Modifier.size(buttonSize)
 					) {
 						Icon(
-							imageVector = Icons.Default.Done,
+							imageVector = FindIcons.Done,
 							contentDescription = strings.replace,
 							modifier = Modifier.size(iconSize)
 						)
@@ -426,7 +422,7 @@ fun FindBar(
 						modifier = Modifier.size(buttonSize)
 					) {
 						Icon(
-							imageVector = Icons.Default.DoneAll,
+							imageVector = FindIcons.DoneAll,
 							contentDescription = strings.replaceAll,
 							modifier = Modifier.size(iconSize)
 						)

@@ -8,8 +8,9 @@ androidx-lifecycle = "2.11.0"
 androidx-core = "1.19.1"
 androidx-concurrent = "1.2.0"
 compose-multiplatform = "1.13.0"
+# brahmkshatriya's fork of the Compose release above, for native Linux (build.gradle.kts)
+compose-native = "1.13.0"
 compose-hot-reload = "1.3.0"
-compose-material-icons = "1.7.3"
 kotlin = "2.4.21"
 kotlinx-coroutines = "1.11.0"
 ksoup = "0.2.6"
@@ -21,6 +22,7 @@ lifecycleRuntimeKtx = "2.11.1"
 activityCompose = "1.13.0"
 composeBom = "2026.09.00"
 
+skiko = "0.156.1" # The one compose-multiplatform brings in
 symspellkt = "3.4.0"
 spellcheckerkt = "1.5.0"
 highlights = "1.0.0"
@@ -42,10 +44,10 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-coroutines-test-jvm = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm", version.ref = "kotlinx-coroutines" }
 ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
 markdown = { module = "org.jetbrains:markdown", version.ref = "markdown" }
+skiko = { module = "org.jetbrains.skiko:skiko", version.ref = "skiko" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 platform-spellchecker = { module = "com.darkrockstudios:platform-spellcheckerkt", version.ref = "spellcheckerkt" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
-compose-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "compose-material-icons" }
 material3-multiplatform = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3-multiplatform" }
 compose-ui-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose-multiplatform" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }

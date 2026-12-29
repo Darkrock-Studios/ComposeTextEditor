@@ -20,6 +20,8 @@ import androidx.compose.ui.input.key.KeyEvent
  * - **macOS (native)**: accepts [KeyEventType.KeyDown], AppKit's only event for a key,
  *   when the input method has not taken it, less the code points AppKit gives the
  *   function and arrow keys.
+ * - **Linux (native)**: accepts [KeyEventType.KeyDown] with no key, which is how its window
+ *   sends text it has no input session for.
  * - **WASM**: accepts [KeyEventType.KeyDown], less two shapes the input
  *   session's field forwards that must not insert: named keys, whose Compose
  *   event carries the key code as its code point, and Ctrl chords (AltGr on

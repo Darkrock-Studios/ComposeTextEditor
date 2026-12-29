@@ -49,7 +49,7 @@ What `startInput` actually does is the per-platform fork:
 
 - **Android**: starts an input method with a request that builds a real
   `InputConnection`; this is what opens the soft keyboard.
-- **Desktop, iOS, native macOS, and WASM**: start an input method with the one skiko
+- **Desktop, iOS, native macOS and Linux, and WASM**: start an input method with the one skiko
   `PlatformTextInputMethodRequest` shared by them
   (`SkikoTextEditorInputMethodRequest` in `skikoMain`), which adapts the
   editor state and routes every edit into `ImeEditLogic`. Each platform file
@@ -570,7 +570,7 @@ field's selection instead (`awaitFieldSelection`).
   (backspace, move cursor, delete all); their translations live beside the
   shared request in `skikoMain`, still one implementation for the platforms that
   can receive them.
-- Desktop, iOS, native macOS, and web share `skikoMain`. Anything that differs between
+- Desktop, iOS, native macOS and Linux, and web share `skikoMain`. Anything that differs between
   them is a value the platform file passes in (today: `ImeOptions`), not a
   second copy of the request.
 - IME commands apply immediately. Never queue an edit behind a batch: a

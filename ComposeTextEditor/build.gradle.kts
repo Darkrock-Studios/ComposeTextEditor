@@ -43,6 +43,7 @@ kotlin {
 	iosArm64()
 	iosSimulatorArm64()
 	macosArm64()
+	linuxX64()
 
     sourceSets {
         val commonMain = getByName("commonMain") {
@@ -55,10 +56,14 @@ kotlin {
             }
         }
 
-        // Desktop, iOS, macOS and wasm share Compose's skiko text input API
+        // Desktop, iOS, native macOS and Linux, and wasm share Compose's skiko text input API
         // (PlatformTextInputMethodRequest is the same interface on all of them).
         val skikoMain = create("skikoMain") {
             dependsOn(commonMain)
+            dependencies {
+                // Named for native Linux, as the root build's composeTransitives are.
+                implementation(libs.skiko)
+            }
         }
 
         named("androidMain") {
@@ -76,8 +81,8 @@ kotlin {
             }
         }
 
-        // iOS and native macOS: the pasteboard code and the no-ops they share.
-        named("appleMain") {
+        // iOS, native macOS and Linux: the no-ops they share.
+        named("nativeMain") {
             dependsOn(skikoMain)
         }
 
@@ -97,6 +102,13 @@ kotlin {
         named("macosTest") {
             dependencies {
                 implementation(libs.jetbrains.kotlin.test)
+            }
+        }
+
+        named("linuxTest") {
+            dependencies {
+                implementation(libs.jetbrains.kotlin.test)
+                implementation(libs.kotlinx.coroutines.test)
             }
         }
 
