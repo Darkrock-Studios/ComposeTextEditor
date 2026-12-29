@@ -28,6 +28,7 @@ import com.darkrockstudios.texteditor.CharLineOffset
 import com.darkrockstudios.texteditor.LineWrap
 import com.darkrockstudios.texteditor.MAX_FIXED_PX
 import com.darkrockstudios.texteditor.TextEditorRange
+import com.darkrockstudios.texteditor.TextEditorStyle
 import com.darkrockstudios.texteditor.annotatedstring.normalizeLineEndings
 import com.darkrockstudios.texteditor.annotatedstring.splitAnnotatedString
 import com.darkrockstudios.texteditor.annotatedstring.subSequence
@@ -169,9 +170,14 @@ class TextEditorState private constructor(
 		get() = boundMeasurer
 			?: error("This TextEditorState borrows its TextMeasurer from the editor showing it, and none is showing it")
 		internal set(value) {
-			boundMeasurer = value
-			invalidateLayoutInputs()
-			updateBookKeeping(LayoutUpdate.Reshape)
+			val measurerChanged = boundMeasurer !== value
+			if (measurerChanged) {
+				boundMeasurer = value
+				invalidateLayoutInputs()
+			}
+			if (measurerChanged || lastLayoutGeneration != layoutInputGeneration) {
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
 		}
 
 	/**
@@ -208,23 +214,77 @@ class TextEditorState private constructor(
 		selector.hideCaretHandle()
 	}
 
-	var textStyle: TextStyle = TextStyle.Default
+	private var _textStyle: TextStyle = TextStyle.Default
+
+	var textStyle: TextStyle
+		get() = _textStyle
 		internal set(value) {
-			if (field != value) {
-				field = value
+			if (_textStyle != value) {
+				_textStyle = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
 		}
 
+	private var _paragraphSpacing: Dp = 0.dp
+
 	/**
 	 * The space below every paragraph, unless the paragraph's own format says
 	 * otherwise; mirrored from [com.darkrockstudios.texteditor.TextEditorStyle.paragraphSpacing].
 	 */
-	var paragraphSpacing: Dp = 0.dp
+	var paragraphSpacing: Dp
+		get() = _paragraphSpacing
 		internal set(value) {
-			if (field != value) {
-				field = value
+			if (_paragraphSpacing != value) {
+				_paragraphSpacing = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	private var _codeFenceVerticalSpacing: Dp = 0.dp
+
+	var codeFenceVerticalSpacing: Dp
+		get() = _codeFenceVerticalSpacing
+		internal set(value) {
+			if (_codeFenceVerticalSpacing != value) {
+				_codeFenceVerticalSpacing = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	private var _tableCellHorizontalPadding: Dp = 8.dp
+
+	var tableCellHorizontalPadding: Dp
+		get() = _tableCellHorizontalPadding
+		internal set(value) {
+			if (_tableCellHorizontalPadding != value) {
+				_tableCellHorizontalPadding = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	private var _tableCellVerticalPadding: Dp = 4.dp
+
+	var tableCellVerticalPadding: Dp
+		get() = _tableCellVerticalPadding
+		internal set(value) {
+			if (_tableCellVerticalPadding != value) {
+				_tableCellVerticalPadding = value
+				invalidateLayoutInputs()
+				updateBookKeeping(LayoutUpdate.Reshape)
+			}
+		}
+
+	private var _tableVerticalSpacing: Dp = 0.dp
+
+	var tableVerticalSpacing: Dp
+		get() = _tableVerticalSpacing
+		internal set(value) {
+			if (_tableVerticalSpacing != value) {
+				_tableVerticalSpacing = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
@@ -381,9 +441,19 @@ class TextEditorState private constructor(
 		internal set
 	var codeFenceBorderColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
+	var codeFenceCornerRadius: Dp by mutableStateOf(0.dp)
+		internal set
+	var codeFenceBorderWidth: Dp by mutableStateOf(1.dp)
+		internal set
 	var tableBorderColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
+	var tableBorderWidth: Dp by mutableStateOf(1.dp)
+		internal set
+	var tableCornerRadius: Dp by mutableStateOf(0.dp)
+		internal set
 	var tableHeaderBackgroundColor: Color by mutableStateOf(Color.Unspecified)
+		internal set
+	var tableCellBackgroundColor: Color by mutableStateOf(Color.Unspecified)
 		internal set
 
 	/**
@@ -890,10 +960,13 @@ class TextEditorState private constructor(
 	 * Density used by [BlockSpanStyle] spans to convert their intrinsic size to
 	 * pixels. Set by the host composable from [androidx.compose.ui.platform.LocalDensity].
 	 */
-	internal var density: Density? = null
+	private var _density: Density? by mutableStateOf(null)
+
+	internal var density: Density?
+		get() = _density
 		set(value) {
-			if (field != value) {
-				field = value
+			if (_density != value) {
+				_density = value
 				invalidateLayoutInputs()
 				updateBookKeeping(LayoutUpdate.Reshape)
 			}
@@ -1971,7 +2044,7 @@ class TextEditorState private constructor(
 	internal fun firstRowTop(): Float {
 		val rows = (_lineOffsets as? RowList)?.takeIf { rowsFollowText && it.lineCount > 0 } ?: return 0f
 		val first = rows.layoutOf(0)
-		return (rows.lineTop(0) + first.spaceBefore + first.rowTops[0]).toFloat()
+		return (rows.lineTop(0) + (first.placement?.spaceBefore ?: 0f) + first.spaceBefore + first.rowTops[0]).toFloat()
 	}
 
 	/**
@@ -1979,9 +2052,155 @@ class TextEditorState private constructor(
 	 * current layout inputs, outside any transaction. A pass the collapsed viewport
 	 * skipped leaves the rows behind the text, which the generation records.
 	 */
-	private fun rowsAreCurrent(width: Float): Boolean =
-		draft == null && _lineOffsets.isNotEmpty() && width == lastLayoutWidth &&
+	private fun rowsAreCurrent(width: Float): Boolean = width == lastLayoutWidth && rowsAreCurrent
+
+	/** [rowsAreCurrent] at whatever width the last pass used. */
+	internal val rowsAreCurrent: Boolean
+		get() = draft == null && _lineOffsets.isNotEmpty() &&
 				lastLayoutGeneration == layoutInputGeneration && lastLayoutLines === textLines
+
+	/** Applies both hosts' style in one pass. The caller chooses how to reshape changed inputs. */
+	private fun applyStyle(style: TextEditorStyle): Boolean {
+		var layoutInputsChanged = false
+		if (_textStyle != style.textStyle) {
+			_textStyle = style.textStyle
+			layoutInputsChanged = true
+		}
+		if (_paragraphSpacing != style.paragraphSpacing) {
+			_paragraphSpacing = style.paragraphSpacing
+			layoutInputsChanged = true
+		}
+		if (_codeFenceVerticalSpacing != style.codeFenceVerticalSpacing) {
+			_codeFenceVerticalSpacing = style.codeFenceVerticalSpacing
+			layoutInputsChanged = true
+		}
+		if (_tableCellHorizontalPadding != style.tableCellHorizontalPadding) {
+			_tableCellHorizontalPadding = style.tableCellHorizontalPadding
+			layoutInputsChanged = true
+		}
+		if (_tableCellVerticalPadding != style.tableCellVerticalPadding) {
+			_tableCellVerticalPadding = style.tableCellVerticalPadding
+			layoutInputsChanged = true
+		}
+		if (_tableVerticalSpacing != style.tableVerticalSpacing) {
+			_tableVerticalSpacing = style.tableVerticalSpacing
+			layoutInputsChanged = true
+		}
+		if (imageSize != style.imageSize) {
+			imageSize = style.imageSize
+			layoutInputsChanged = true
+		}
+		if (textColor != style.textColor) textColor = style.textColor
+		if (bulletColor != style.bulletColor) bulletColor = style.bulletColor
+		if (blockquoteBarColor != style.blockquoteBarColor) blockquoteBarColor = style.blockquoteBarColor
+		if (blockquoteBackgroundColor != style.blockquoteBackgroundColor) blockquoteBackgroundColor = style.blockquoteBackgroundColor
+		if (orderedListMarkerColor != style.orderedListMarkerColor) orderedListMarkerColor = style.orderedListMarkerColor
+		if (codeFenceBackgroundColor != style.codeFenceBackgroundColor) codeFenceBackgroundColor = style.codeFenceBackgroundColor
+		if (codeFenceBorderColor != style.codeFenceBorderColor) codeFenceBorderColor = style.codeFenceBorderColor
+		if (codeFenceCornerRadius != style.codeFenceCornerRadius) codeFenceCornerRadius = style.codeFenceCornerRadius
+		if (codeFenceBorderWidth != style.codeFenceBorderWidth) codeFenceBorderWidth = style.codeFenceBorderWidth
+		if (tableBorderColor != style.tableBorderColor) tableBorderColor = style.tableBorderColor
+		if (tableBorderWidth != style.tableBorderWidth) tableBorderWidth = style.tableBorderWidth
+		if (tableCornerRadius != style.tableCornerRadius) tableCornerRadius = style.tableCornerRadius
+		if (tableHeaderBackgroundColor != style.tableHeaderBackgroundColor) tableHeaderBackgroundColor = style.tableHeaderBackgroundColor
+		if (tableCellBackgroundColor != style.tableCellBackgroundColor) tableCellBackgroundColor = style.tableCellBackgroundColor
+		return layoutInputsChanged
+	}
+
+	internal fun applyEditorStyle(style: TextEditorStyle) {
+		if (applyStyle(style)) {
+			invalidateLayoutInputs()
+			updateBookKeeping(LayoutUpdate.Reshape)
+		}
+	}
+
+	/**
+	 * Synchronously applies visual style, density, and available width for read-only
+	 * preview rendering so [lineOffsets] and content height are ready on the first frame
+	 * without waiting for a deferred effect.
+	 */
+	internal fun prepareReadOnlyLayout(
+		style: TextEditorStyle,
+		density: Density,
+		contentWidthPx: Float,
+		measurer: TextMeasurer? = null,
+	) {
+		var layoutInputsChanged = false
+		if (measurer != null && boundMeasurer !== measurer) {
+			boundMeasurer = measurer
+			layoutInputsChanged = true
+		}
+		if (_density != density) {
+			_density = density
+			layoutInputsChanged = true
+		}
+		if (applyStyle(style)) layoutInputsChanged = true
+		if (layoutInputsChanged) {
+			invalidateLayoutInputs()
+		}
+		if (contentWidthPx <= 1f || boundMeasurer == null) return
+
+		val targetSize = Size(contentWidthPx, Float.MAX_VALUE / 2)
+		val widthChanged = viewportSize.width != targetSize.width
+		val heightChanged = viewportSize.height != targetSize.height
+		if (viewportSize != targetSize) {
+			viewportSize = targetSize
+		}
+		// A lazy reshape publishes the new width and generation before all rows are shaped.
+		// A preview needs the final height now, including rows outside the old viewport.
+		if (layoutInputsChanged || widthChanged || !rowsAreCurrent(contentWidthPx) || hasProvisionalRows()) {
+			if (!layoutInputsChanged) {
+				invalidateLayoutInputs()
+			}
+			updateBookKeeping(LayoutUpdate.Full)
+		} else if (readOnlyBlockHeightChanged(density)) {
+			// An image may have loaded while no view was observing it. Reuse the shaped text.
+			updateBookKeeping(LayoutUpdate.SpansOnly)
+		} else if (heightChanged) {
+			scrollManager.onViewportHeightChange()
+		}
+	}
+
+	private fun hasProvisionalRows(): Boolean {
+		val current = rows ?: return false
+		return settleJob != null && (0 until current.lineCount).any { isProvisional(current, it) }
+	}
+
+	private fun readOnlyBlockHeightChanged(density: Density): Boolean {
+		val current = rows ?: return false
+		for (span in richSpanManager.getAllRichSpans()) {
+			val block = span.style as? BlockSpanStyle ?: continue
+			val height = block.blockHeight(density, viewportSize, imageSize)
+			for (line in span.range.affectedLines()) {
+				val layout = current.layoutOf(line)
+				for (row in 0 until layout.rowCount) {
+					if (span.intersectsRow(line, layout.rowStarts[row], layout.rowEnds[row]) &&
+						layout.blockHeight(row) != height) return true
+				}
+			}
+		}
+		return false
+	}
+
+	/**
+	 * Synchronously shapes the document for read-only rendering at [contentWidthPx] using
+	 * [style], [density], and optionally [measurer]. Useful for pre-laying out cached
+	 * preview states before a list item enters the viewport. Use a dedicated preview state:
+	 * this replaces its viewport and rows, including those used by any mounted editor.
+	 */
+	fun layoutForReadOnly(
+		style: TextEditorStyle,
+		density: Density,
+		contentWidthPx: Float,
+		measurer: TextMeasurer? = null,
+	) {
+		prepareReadOnlyLayout(
+			style = style,
+			density = density,
+			contentWidthPx = contentWidthPx,
+			measurer = measurer,
+		)
+	}
 
 	/**
 	 * Returns the [CursorMetrics] (pixel position and line height) for the caret at
@@ -2182,6 +2401,7 @@ class TextEditorState private constructor(
 		if (laidOut === previous) return
 		if (partial == null) {
 			settleJob?.cancel()
+			settleJob = null
 		} else if (partial.lineDelta != 0) {
 			// The settling walks continue past the edit, whose lines moved.
 			if (settleAbove >= partial.remeasureFirst) settleAbove += partial.lineDelta
@@ -2393,7 +2613,18 @@ class TextEditorState private constructor(
 	}
 
 	/** The inputs of one pass besides the shaping: density, viewport, the paragraph spacing in pixels, the wrapping and the image bounds. */
-	private fun lineInputs() = LineInputs(density, viewportSize.width, density?.run { paragraphSpacing.toPx() } ?: 0f, softWrap, viewportSize.height, imageSize)
+	private fun lineInputs() = LineInputs(
+		density = density,
+		width = viewportSize.width,
+		paragraphSpacing = density?.run { paragraphSpacing.toPx() } ?: 0f,
+		softWrap = softWrap,
+		viewportHeight = viewportSize.height,
+		imageSize = imageSize,
+		codeFenceVerticalSpacing = density?.run { codeFenceVerticalSpacing.toPx() } ?: 0f,
+		tableCellHorizontalPadding = density?.run { tableCellHorizontalPadding.toPx() } ?: tableCellHorizontalPadding.value,
+		tableCellVerticalPadding = density?.run { tableCellVerticalPadding.toPx() } ?: tableCellVerticalPadding.value,
+		tableVerticalSpacing = density?.run { tableVerticalSpacing.toPx() } ?: 0f,
+	)
 
 	/**
 	 * A long document's pass without the shaping: every line gets a provisional layout
