@@ -20,27 +20,5 @@ internal fun SyncStyleToState(state: TextEditorState, style: TextEditorStyle) {
 		state.density = density
 		onDispose {}
 	}
-	SideEffect {
-		state.textStyle = style.textStyle
-		state.paragraphSpacing = style.paragraphSpacing
-		state.textColor = style.textColor
-		state.bulletColor = style.bulletColor
-		state.blockquoteBarColor = style.blockquoteBarColor
-		state.blockquoteBackgroundColor = style.blockquoteBackgroundColor
-		state.orderedListMarkerColor = style.orderedListMarkerColor
-		state.codeFenceBackgroundColor = style.codeFenceBackgroundColor
-		state.codeFenceBorderColor = style.codeFenceBorderColor
-		state.codeFenceCornerRadius = style.codeFenceCornerRadius
-		state.codeFenceBorderWidth = style.codeFenceBorderWidth
-		state.codeFenceVerticalSpacing = style.codeFenceVerticalSpacing
-		state.tableBorderColor = style.tableBorderColor
-		state.tableBorderWidth = style.tableBorderWidth
-		state.tableCornerRadius = style.tableCornerRadius
-		state.tableHeaderBackgroundColor = style.tableHeaderBackgroundColor
-		state.tableCellBackgroundColor = style.tableCellBackgroundColor
-		state.tableCellHorizontalPadding = style.tableCellHorizontalPadding
-		state.tableCellVerticalPadding = style.tableCellVerticalPadding
-		state.tableVerticalSpacing = style.tableVerticalSpacing
-		state.imageSize = style.imageSize
-	}
+	SideEffect { state.applyEditorStyle(style) }
 }
