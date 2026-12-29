@@ -152,6 +152,13 @@ class TableLayoutTest {
 	}
 
 	@Test
+	fun `the first row's top counts the space above a leading table`() {
+		val state = editor("|0| a\n|1| b\nafter").apply { tableVerticalSpacing = 8.dp }
+
+		assertEquals(state.lineOffsets.first().offset.y, state.firstRowTop())
+	}
+
+	@Test
 	fun `up and down move between table rows in the caret's column`() {
 		val state = editor("above\n|0| $long\n|1| b\n|0| c\n|1| d\nbelow")
 		val d = state.rowsOf(4).single()
