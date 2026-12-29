@@ -90,10 +90,28 @@ data class TextEditorStyle(
 	val handleColor: Color = Color.Unspecified,
 	/** Shape of the touch selection and caret handles, and so where a finger takes them. */
 	val handleShape: SelectionHandleShape = SelectionHandleShape.Platform,
+	/** Corner radius of fenced code block cards. `0.dp` draws sharp corners. */
+	val codeFenceCornerRadius: Dp = 0.dp,
+	/** Border stroke width around fenced code block cards. `0.dp` omits the border. */
+	val codeFenceBorderWidth: Dp = 1.dp,
+	/** Vertical spacing above and below a fenced code block card (outside its borders). */
+	val codeFenceVerticalSpacing: Dp = 0.dp,
 	/** The lines around and between a table's cells. `Color.Unspecified` falls back to [codeFenceBorderColor]'s fallback. */
 	val tableBorderColor: Color = Color.Unspecified,
+	/** Border stroke width around and between a table's cells. `0.dp` omits borders. */
+	val tableBorderWidth: Dp = 1.dp,
+	/** Outer corner radius of a table. `0.dp` draws sharp corners. */
+	val tableCornerRadius: Dp = 0.dp,
 	/** The fill behind a table's header row. `Color.Unspecified` falls back to [codeFenceBackgroundColor]'s fallback. */
 	val tableHeaderBackgroundColor: Color = Color.Unspecified,
+	/** The fill behind a table's body cells. `Color.Unspecified` leaves body cells transparent. */
+	val tableCellBackgroundColor: Color = Color.Unspecified,
+	/** Horizontal padding inside each table cell. */
+	val tableCellHorizontalPadding: Dp = 8.dp,
+	/** Vertical padding inside each table cell. */
+	val tableCellVerticalPadding: Dp = 4.dp,
+	/** Vertical spacing above and below a table (outside its borders). */
+	val tableVerticalSpacing: Dp = 0.dp,
 	/**
 	 * The bounds every image block is drawn within, the viewport's width by default. An
 	 * image's own [ImageBlockSpanStyle.size][com.darkrockstudios.texteditor.richstyle.ImageBlockSpanStyle.size]
@@ -172,15 +190,27 @@ fun rememberTextEditorStyle(
 	handleColor: Color = MaterialTheme.colorScheme.primary,
 	paragraphSpacing: Dp = 0.dp,
 	handleShape: SelectionHandleShape = SelectionHandleShape.Platform,
+	codeFenceCornerRadius: Dp = 0.dp,
+	codeFenceBorderWidth: Dp = 1.dp,
+	codeFenceVerticalSpacing: Dp = 0.dp,
 	tableBorderColor: Color = MaterialTheme.colorScheme.outline,
+	tableBorderWidth: Dp = 1.dp,
+	tableCornerRadius: Dp = 0.dp,
 	tableHeaderBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+	tableCellBackgroundColor: Color = Color.Unspecified,
+	tableCellHorizontalPadding: Dp = 8.dp,
+	tableCellVerticalPadding: Dp = 4.dp,
+	tableVerticalSpacing: Dp = 0.dp,
 	imageSize: ImageBlockSize = ImageBlockSize.DEFAULT,
 ): TextEditorStyle = remember(
 	textColor, backgroundColor, placeholderText, placeholderColor,
 	cursorColor, selectionColor, focusedBorderColor, unfocusedBorderColor, textStyle,
 	bulletColor, blockquoteBarColor, blockquoteBackgroundColor, orderedListMarkerColor,
-	codeFenceBackgroundColor, codeFenceBorderColor, cursorWidth, unfocusedSelectionColor, handleColor,
-	paragraphSpacing, handleShape, tableBorderColor, tableHeaderBackgroundColor, imageSize,
+	codeFenceBackgroundColor, codeFenceBorderColor, codeFenceCornerRadius, codeFenceBorderWidth,
+	codeFenceVerticalSpacing, cursorWidth, unfocusedSelectionColor, handleColor,
+	paragraphSpacing, handleShape, tableBorderColor, tableBorderWidth, tableCornerRadius,
+	tableHeaderBackgroundColor, tableCellBackgroundColor, tableCellHorizontalPadding,
+	tableCellVerticalPadding, tableVerticalSpacing, imageSize,
 ) {
 	TextEditorStyle(
 		textColor = textColor,
@@ -198,13 +228,22 @@ fun rememberTextEditorStyle(
 		orderedListMarkerColor = orderedListMarkerColor,
 		codeFenceBackgroundColor = codeFenceBackgroundColor,
 		codeFenceBorderColor = codeFenceBorderColor,
+		codeFenceCornerRadius = codeFenceCornerRadius,
+		codeFenceBorderWidth = codeFenceBorderWidth,
+		codeFenceVerticalSpacing = codeFenceVerticalSpacing,
 		cursorWidth = cursorWidth,
 		unfocusedSelectionColor = unfocusedSelectionColor,
 		handleColor = handleColor,
 		paragraphSpacing = paragraphSpacing,
 		handleShape = handleShape,
 		tableBorderColor = tableBorderColor,
+		tableBorderWidth = tableBorderWidth,
+		tableCornerRadius = tableCornerRadius,
 		tableHeaderBackgroundColor = tableHeaderBackgroundColor,
+		tableCellBackgroundColor = tableCellBackgroundColor,
+		tableCellHorizontalPadding = tableCellHorizontalPadding,
+		tableCellVerticalPadding = tableCellVerticalPadding,
+		tableVerticalSpacing = tableVerticalSpacing,
 		imageSize = imageSize,
 	)
 }
