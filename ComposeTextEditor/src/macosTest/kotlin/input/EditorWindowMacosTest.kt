@@ -14,6 +14,9 @@ import com.darkrockstudios.texteditor.contextmenu.TextEditorContextMenuState
 import com.darkrockstudios.texteditor.state.TextEditorState
 import com.darkrockstudios.texteditor.state.rememberTextEditorState
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.useContents
 import platform.AppKit.NSApplication
 import platform.AppKit.NSApplicationActivationPolicy
@@ -37,6 +40,7 @@ import platform.Foundation.NSDefaultRunLoopMode
 import platform.Foundation.NSMakePoint
 import platform.Foundation.NSMakeRange
 import platform.Foundation.NSNotFound
+import platform.Foundation.NSRange
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -238,6 +242,44 @@ class EditorWindowMacosTest {
 
 		inputView.setMarkedText("にっほん", NSMakeRange(2u, 0u), unset)
 		assertEquals("xにっほん", text)
+	}
+
+	@Test
+	fun theClauseBeingConvertedIsSelectedUntilItIsUnmarked() {
+		open()
+		key(7, "x")
+		inputView.setMarkedText("日本語", NSMakeRange(1u, 2u), unset)
+		inputView.selectedRange().useContents { assertEquals(2uL to 2uL, location to length) }
+
+		inputView.unmarkText()
+		key(7, "x")
+		assertEquals("x日本語x", text)
+	}
+
+	@Test
+	fun anEmptyReplacementRangeInsertsWhereItIs() {
+		open()
+		key(7, "x")
+		inputView.insertText("a", NSMakeRange(0u, 0u))
+
+		assertEquals("ax", text)
+	}
+
+	@Test
+	fun aRangesRectangleIsOnItsOwnRow() {
+		open("one\ntwo")
+		key(4, "h")
+		memScoped {
+			val covered = alloc<NSRange>()
+			val first = inputView.firstRectForCharacterRange(NSMakeRange(0u, 2u), covered.ptr)
+			assertEquals(0uL to 2uL, covered.location to covered.length)
+			val second = inputView.firstRectForCharacterRange(NSMakeRange(5u, 1u), null)
+			assertTrue(first.useContents { origin.y } > second.useContents { origin.y })
+			assertTrue(first.useContents { size.width } > 0.0)
+
+			inputView.firstRectForCharacterRange(NSMakeRange(1u, 6u), covered.ptr)
+			assertEquals(1uL to 0uL, covered.location to covered.length)
+		}
 	}
 
 	/** What the press-and-hold popup sends for the accent picked. */

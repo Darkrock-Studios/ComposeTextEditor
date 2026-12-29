@@ -23,7 +23,7 @@ actual class TextEditorTextInputService actual constructor(
 ) {
 	actual suspend fun startInput(session: PlatformTextInputSession): Nothing =
 		state.startSkikoInputSession(
-			AppKitInputSession(editorToken as? TextInputRequester, session),
+			AppKitInputSession(state, editorToken as? TextInputRequester, session),
 			{ ImeOptions.Default },
 			editorToken = editorToken,
 		)
@@ -34,17 +34,26 @@ internal actual val startsInputQuietly: Boolean = true
 /** Keeps a [TextInputView] serving the request for as long as Compose's own [session] runs it. */
 @OptIn(ExperimentalComposeUiApi::class)
 private class AppKitInputSession(
+	private val state: TextEditorState,
 	private val editor: TextInputRequester?,
 	private val session: PlatformTextInputSession,
 ) : PlatformTextInputSession {
 	override suspend fun startInputMethod(request: PlatformTextInputMethodRequest): Nothing = coroutineScope {
-		val view = TextInputView(request)
+		val view = TextInputView(state, request)
 		val type = view::type
 		editor?.typeThroughInputMethod = type
 		// The click that focused the editor names its window. Without one yet, or with
 		// another window's, the first key typed does.
 		view.attachTo(NSApp?.currentEvent?.window ?: NSApp?.keyWindow)
 		launch { snapshotFlow { request.state.composition }.collect(view::compositionChanged) }
+		launch {
+			snapshotFlow {
+				// The rectangle follows the scroll without observing it.
+				state.scrollState.value
+				state.scrollX
+				request.focusedRectInRoot()
+			}.collect { view.inputContext?.invalidateCharacterCoordinates() }
+		}
 		try {
 			session.startInputMethod(request)
 		} finally {
