@@ -154,10 +154,14 @@ internal class TableFactsWalk(private val spans: SpanIndex) : FactsWalk<TableCel
 internal const val CELL_PADDING_X_DP = 8f
 internal const val CELL_PADDING_Y_DP = 4f
 
+// Leave at least one pixel for text, using the same inset for shaping and placement.
+private fun LineInputs.cellPaddingX(boxWidth: Float): Float =
+	tableCellHorizontalPadding.coerceIn(0f, ((boxWidth - 1f) / 2f).coerceAtLeast(0f))
+
 /** How wide a cell with [facts] lays its text out under [inputs]: its column's share, less its padding. */
 private fun cellTextWidth(facts: TableCellFacts, inputs: LineInputs): Float {
-	val padX = inputs.tableCellHorizontalPadding.coerceAtLeast(0f)
-	return (inputs.width / facts.columns - 2 * padX).coerceAtLeast(1f)
+	val boxWidth = inputs.width / facts.columns
+	return (boxWidth - 2 * inputs.cellPaddingX(boxWidth)).coerceAtLeast(1f)
 }
 
 /**
@@ -169,7 +173,7 @@ private fun cellTextWidth(facts: TableCellFacts, inputs: LineInputs): Float {
 internal fun cellPlacement(facts: TableCellFacts, inputs: LineInputs, textHeight: Float): LinePlacement {
 	val boxWidth = inputs.width / facts.columns
 	val boxLeft = facts.cell.column * boxWidth
-	val padX = inputs.tableCellHorizontalPadding.coerceAtLeast(0f)
+	val padX = inputs.cellPaddingX(boxWidth)
 	val padY = inputs.tableCellVerticalPadding.coerceAtLeast(0f)
 	val tableSpacing = inputs.tableVerticalSpacing.coerceAtLeast(0f)
 	return LinePlacement(

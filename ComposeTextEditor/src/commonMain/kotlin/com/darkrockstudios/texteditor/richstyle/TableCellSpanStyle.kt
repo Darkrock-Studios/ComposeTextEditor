@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import com.darkrockstudios.texteditor.LineWrap
 import com.darkrockstudios.texteditor.LineBox
+import com.darkrockstudios.texteditor.TableCellPlace
 import com.darkrockstudios.texteditor.state.TextEditorState
 
 /** The most columns a table can have. */
@@ -73,7 +74,10 @@ class TableCellSpanStyle private constructor(
 		}
 		if (fill.alpha <= 0f) return
 		val origin = box.topLeftIn(lineWrap)
-		val radiusPx = state.tableCornerRadius.toPx().coerceAtLeast(0f)
+		val stroke = if (state.tableBorderColor.isSpecified && state.tableBorderColor.alpha <= 0f) {
+			0f
+		} else state.tableBorderWidth.toPx()
+		val radiusPx = box.tableOuterRadius(cell, state.tableCornerRadius.toPx(), stroke)
 		val topLeftR = if (cell.isHeader && box.startsBand) radiusPx else 0f
 		val topRightR = if (cell.isHeader && box.endsBand) radiusPx else 0f
 		val bottomRightR = if (cell.isLastRow && box.endsBand) radiusPx else 0f
@@ -81,17 +85,14 @@ class TableCellSpanStyle private constructor(
 		if (topLeftR <= 0f && topRightR <= 0f && bottomRightR <= 0f && bottomLeftR <= 0f) {
 			drawRect(fill, topLeft = origin, size = Size(box.width, box.height))
 		} else {
-			val maxX = if (box.startsBand && box.endsBand) box.width / 2f else box.width
-			val maxY = if (cell.isHeader && cell.isLastRow) box.height / 2f else box.height
-			val maxR = minOf(maxX, maxY).coerceAtLeast(0f)
 			val path = Path().apply {
 				addRoundRect(
 					RoundRect(
 						rect = Rect(origin.x, origin.y, origin.x + box.width, origin.y + box.height),
-						topLeft = CornerRadius(minOf(topLeftR, maxR)),
-						topRight = CornerRadius(minOf(topRightR, maxR)),
-						bottomRight = CornerRadius(minOf(bottomRightR, maxR)),
-						bottomLeft = CornerRadius(minOf(bottomLeftR, maxR)),
+						topLeft = CornerRadius(topLeftR),
+						topRight = CornerRadius(topRightR),
+						bottomRight = CornerRadius(bottomRightR),
+						bottomLeft = CornerRadius(bottomLeftR),
 					)
 				)
 			}
@@ -117,7 +118,7 @@ class TableCellSpanStyle private constructor(
 		val color = if (state.tableBorderColor.isSpecified) state.tableBorderColor else Color.Gray.copy(alpha = 0.55f)
 		if (color.alpha <= 0f) return
 		val origin = box.topLeftIn(lineWrap)
-		val radiusPx = state.tableCornerRadius.toPx().coerceAtLeast(0f)
+		val radiusPx = box.tableOuterRadius(cell, state.tableCornerRadius.toPx(), stroke)
 		val topLeftR = if (cell.isHeader && box.startsBand) radiusPx else 0f
 		val topRightR = if (cell.isHeader && box.endsBand) radiusPx else 0f
 		val bottomRightR = if (cell.isLastRow && box.endsBand) radiusPx else 0f
@@ -134,13 +135,10 @@ class TableCellSpanStyle private constructor(
 			val top = origin.y
 			val right = origin.x + box.width
 			val bottom = origin.y + box.height
-			val maxX = if (box.startsBand && box.endsBand) (box.width - stroke) / 2f else (box.width - stroke)
-			val maxY = if (cell.isHeader && cell.isLastRow) (box.height - stroke) / 2f else (box.height - stroke)
-			val maxR = minOf(maxX, maxY).coerceAtLeast(0f)
-			val rTL = minOf((topLeftR - half).coerceAtLeast(0f), maxR)
-			val rTR = minOf((topRightR - half).coerceAtLeast(0f), maxR)
-			val rBR = minOf((bottomRightR - half).coerceAtLeast(0f), maxR)
-			val rBL = minOf((bottomLeftR - half).coerceAtLeast(0f), maxR)
+			val rTL = (topLeftR - half).coerceAtLeast(0f)
+			val rTR = (topRightR - half).coerceAtLeast(0f)
+			val rBR = (bottomRightR - half).coerceAtLeast(0f)
+			val rBL = (bottomLeftR - half).coerceAtLeast(0f)
 			val strokeStyle = Stroke(width = stroke)
 
 			// Top edge
@@ -245,4 +243,12 @@ private val TABLE_CELL_PARAGRAPH_STYLES: List<ParagraphStyle> = TableAlignment.e
 			TableAlignment.RIGHT -> TextAlign.Right
 		}
 	)
+}
+
+/** Keep the fill and the inset stroke concentric even when a single corner spans an edge. */
+internal fun LineBox.tableOuterRadius(cell: TableCellPlace, requested: Float, stroke: Float): Float {
+	val half = stroke.coerceAtLeast(0f) / 2f
+	val limitX = if (startsBand && endsBand) width / 2f else width - half
+	val limitY = if (cell.isHeader && cell.isLastRow) height / 2f else height - half
+	return minOf(requested, limitX, limitY).coerceAtLeast(0f)
 }

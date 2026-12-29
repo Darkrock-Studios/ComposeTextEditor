@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.darkrockstudios.texteditor.CharLineOffset
+import com.darkrockstudios.texteditor.LineBox
 import com.darkrockstudios.texteditor.LineWrap
+import com.darkrockstudios.texteditor.SemanticsLayout
+import com.darkrockstudios.texteditor.TableCellPlace
 import com.darkrockstudios.texteditor.bandBottom
 import com.darkrockstudios.texteditor.bandTop
 import com.darkrockstudios.texteditor.effectiveHeight
@@ -19,6 +22,7 @@ import com.darkrockstudios.texteditor.lastRowAtOrAbove
 import com.darkrockstudios.texteditor.richstyle.TableCellSpanStyle
 import com.darkrockstudios.texteditor.richstyle.planLineBlocks
 import com.darkrockstudios.texteditor.richstyle.tableCellBlock
+import com.darkrockstudios.texteditor.richstyle.tableOuterRadius
 import com.darkrockstudios.texteditor.richstyle.writeLineBlocks
 import com.darkrockstudios.texteditor.state.LayoutUpdate
 import com.darkrockstudios.texteditor.state.TextEditorState
@@ -62,6 +66,16 @@ class TableLayoutTest {
 	private fun TextEditorState.rowsOf(line: Int): List<LineWrap> = lineOffsets.filter { it.line == line }
 
 	private val long = "a cell long enough to wrap in a column a fifth of the viewport wide"
+
+	@Test
+	fun `table fill radius respects the inset stroke on single corner edges`() {
+		val box = LineBox(0f, 0f, 100f, 30f, startsBand = true, endsBand = false)
+		val header = TableCellPlace(0, 0, isLastRow = false)
+		assertEquals(26f, box.tableOuterRadius(header, 30f, 8f))
+		assertEquals(30f, box.tableOuterRadius(header, 30f, 0f))
+		assertEquals(10f, box.tableOuterRadius(header, 10f, 8f))
+		assertEquals(15f, box.tableOuterRadius(header.copy(isLastRow = true), 30f, 8f))
+	}
 
 	@Test
 	fun `the cells of a table row share a top and sit in their columns`() {
@@ -128,6 +142,28 @@ class TableLayoutTest {
 
 		assertEquals(width / 2 + 8f, metrics.position.x, 1f)
 		assertEquals(state.rowsOf(1).single().offset.y, metrics.position.y)
+	}
+
+	@Test
+	fun `oversized padding leaves a pixel for text inside each column`() {
+		val state = editor("|0| a\n|1| b").apply { tableCellHorizontalPadding = 300.dp }
+		for (row in state.lineOffsets) {
+			val box = row.box!!
+			assertEquals(box.left + (box.width - 1f) / 2f, row.offset.x)
+			assertEquals(1, row.textLayoutResult.layoutInput.constraints.maxWidth)
+		}
+	}
+
+	@Test
+	fun `semantics tracks the table and following paragraph including both gaps`() {
+		val state = editor("before\n|0| header\n|0| body\nafter", spacing = 6f).apply {
+			tableVerticalSpacing = 8.dp
+		}
+		val layout = SemanticsLayout(state).get()!!
+		assertEquals(4, layout.lineCount)
+		state.lineOffsets.forEachIndexed { index, row ->
+			assertEquals(row.offset.y, layout.getLineTop(index), 1f, "row $index")
+		}
 	}
 
 	@Test
