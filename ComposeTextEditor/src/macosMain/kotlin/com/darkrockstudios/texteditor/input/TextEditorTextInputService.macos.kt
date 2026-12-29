@@ -9,7 +9,9 @@ import com.darkrockstudios.texteditor.state.TextEditorState
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import platform.AppKit.NSApp
-import platform.AppKit.currentEvent
+import platform.AppKit.NSWindow
+import platform.AppKit.NSWindowDidBecomeKeyNotification
+import platform.Foundation.NSNotificationCenter
 
 /**
  * macOS: the shared skiko session, with the input method driven from here. Compose's
@@ -42,9 +44,14 @@ private class AppKitInputSession(
 		val view = TextInputView(state, request)
 		val type = view::type
 		editor?.typeThroughInputMethod = type
-		// The click that focused the editor names its window. Without one yet, or with
-		// another window's, the first key typed does.
-		view.attachTo(NSApp?.currentEvent?.window ?: NSApp?.keyWindow)
+		// Not the current event's window: that can be the one this editor's was opened from.
+		view.attachTo(NSApp?.keyWindow)
+		// An editor focused as its window opens can have no key window yet. The first key would
+		// attach the view too, but a dead key is lost to an input method activated under it.
+		val center = NSNotificationCenter.defaultCenter
+		val keyWindowObserver = center.addObserverForName(NSWindowDidBecomeKeyNotification, null, null) {
+			view.attachIfWaiting(it?.`object` as? NSWindow)
+		}
 		launch { snapshotFlow { request.state.composition }.collect(view::compositionChanged) }
 		launch {
 			state.caretRectChanges(request).collect { view.inputContext?.invalidateCharacterCoordinates() }
@@ -52,6 +59,7 @@ private class AppKitInputSession(
 		try {
 			session.startInputMethod(request)
 		} finally {
+			center.removeObserver(keyWindowObserver)
 			if (editor?.typeThroughInputMethod === type) editor?.typeThroughInputMethod = null
 			view.detach()
 		}

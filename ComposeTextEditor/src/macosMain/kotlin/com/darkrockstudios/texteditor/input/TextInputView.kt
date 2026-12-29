@@ -79,6 +79,11 @@ internal class TextInputView(
 		window.makeFirstResponder(this)
 	}
 
+	/** Attaches to [window] if no window has this view yet and no other editor is taking input there. */
+	fun attachIfWaiting(window: NSWindow?) {
+		if (superview == null && window?.firstResponder !is TextInputView) attachTo(window)
+	}
+
 	fun detach() {
 		endComposition()
 		leaveWindow()

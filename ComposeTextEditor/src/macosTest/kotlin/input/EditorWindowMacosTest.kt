@@ -31,6 +31,7 @@ import platform.AppKit.NSEventTypeKeyUp
 import platform.AppKit.NSEventTypeLeftMouseDown
 import platform.AppKit.NSEventTypeLeftMouseUp
 import platform.AppKit.NSTextInputContext
+import platform.AppKit.NSTextView
 import platform.AppKit.NSWindow
 import platform.AppKit.nextEventMatchingMask
 import platform.AppKit.postEvent
@@ -42,6 +43,7 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSDefaultRunLoopMode
 import platform.Foundation.NSMakePoint
 import platform.Foundation.NSMakeRange
+import platform.Foundation.NSMakeRect
 import platform.Foundation.NSNotFound
 import platform.Foundation.NSRange
 import platform.Foundation.dateWithTimeIntervalSinceNow
@@ -172,45 +174,63 @@ class EditorWindowMacosTest {
 		return NSEvent.eventWithCGEvent(event)!!.also { CFRelease(event) }
 	}
 
-	/** Option+e as AppKit builds it for this window, where [systemKey]'s names none. */
-	private fun deadKey() = key(14, "", "e", flags = NSEventModifierFlagOption)
-
 	/**
-	 * What becomes of Option+e pressed again once one was lost: through the queue, by each
-	 * way of building the event, then handed to the input method directly.
+	 * What Option+e, e types here and in AppKit's own text view, by each way of building the
+	 * two events: tells a fault of the editor's from one of the test's events.
 	 */
 	private fun deadKeyReport(): String {
-		val option = NSEventModifierFlagOption
-		return listOf<Pair<String, () -> Any?>>(
-			"queued system" to { systemKey(14, option) },
-			"queued built" to { deadKey() },
-			"direct" to { inputView.inputContext?.handleEvent(systemEvent(14, true, option)) },
-		).joinToString { (name, press) -> "$name: ${press()} text='$text' composing=${state.composingRange}" }
+		val dead = listOf<Pair<String, () -> Unit>>(
+			"system" to { systemKey(14, NSEventModifierFlagOption) },
+			"built" to { key(14, "", "e", NSEventModifierFlagOption) },
+		)
+		val letter = listOf<Pair<String, () -> Unit>>("system" to { systemKey(14) }, "built" to { key(14, "e") })
+		val presses = dead.flatMap { (deadName, pressDead) ->
+			letter.map { (letterName, pressLetter) -> "$deadName+$letterName" to { pressDead(); pressLetter() } }
+		}
+		val here = presses.joinToString { (name, press) ->
+			val before = text
+			press()
+			"$name: '$before' to '$text'"
+		}
+		val appKit = NSTextView(NSMakeRect(0.0, 0.0, 200.0, 100.0))
+		window.contentView!!.addSubview(appKit)
+		window.makeFirstResponder(appKit)
+		val there = presses.joinToString { (name, press) ->
+			appKit.string = ""
+			press()
+			"$name: '${appKit.string}'"
+		}
+		appKit.removeFromSuperview()
+		return "editor: $here; NSTextView: $there"
 	}
 
-	private fun assertAccentComposes(before: String, press: () -> Unit) {
-		val responder = "${window.firstResponder}"
-		press()
-		if (state.composingRange == null) {
-			fail("no accent is composing: '$text'; responder before=$responder; $focus; ${deadKeyReport()}")
-		}
-		key(14, "e")
+	private fun assertAccentComposes(before: String) {
+		systemKey(14, NSEventModifierFlagOption)
+		if (state.composingRange == null) fail("no accent is composing: '$text'; $focus; ${deadKeyReport()}")
+		systemKey(14)
 
-		assertEquals("${before}é", text)
+		if (text != "${before}é") fail("typed '$text'; $focus; ${deadKeyReport()}")
 		assertEquals(null, state.composingRange)
+	}
+
+	@Test
+	fun theInputMethodIsReadyBeforeTheFirstKey() {
+		open()
+
+		assertTrue(window.firstResponder is TextInputView, focus)
 	}
 
 	@Test
 	fun anOptionDeadKeyComposesWithTheNextLetter() {
 		open()
-		assertAccentComposes("") { systemKey(14, NSEventModifierFlagOption) }
+		assertAccentComposes("")
 	}
 
 	@Test
 	fun aDeadKeyAfterALetterComposesWithTheNextLetter() {
 		open()
 		key(7, "x")
-		assertAccentComposes("x") { deadKey() }
+		assertAccentComposes("x")
 	}
 
 	@Test

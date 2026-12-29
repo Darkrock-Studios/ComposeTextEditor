@@ -394,6 +394,8 @@ and serves the request itself, through `TextInputView`, an invisible
 `NSTextInputClient` added to Compose's view while the session runs. It takes
 Compose's place as first responder, takes it back after a click, and gives it
 up when the session ends.
+It joins the key window, or the next window to become key when an editor is
+focused before its own has: a dead key typed as the view joins would be lost.
 
 Keys still go through Compose's view first, so key bindings and a host's key
 handlers see a character before it is typed. A key nothing claimed comes back
