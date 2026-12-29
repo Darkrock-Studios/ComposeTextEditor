@@ -172,28 +172,45 @@ class EditorWindowMacosTest {
 		return NSEvent.eventWithCGEvent(event)!!.also { CFRelease(event) }
 	}
 
-	/** What the input method makes of Option+e handed to it directly, by each way of building the event. */
+	/** Option+e as AppKit builds it for this window, where [systemKey]'s names none. */
+	private fun deadKey() = key(14, "", "e", flags = NSEventModifierFlagOption)
+
+	/**
+	 * What becomes of Option+e pressed again once one was lost: through the queue, by each
+	 * way of building the event, then handed to the input method directly.
+	 */
 	private fun deadKeyReport(): String {
 		val option = NSEventModifierFlagOption
-		val built = NSEvent.keyEventWithType(
-			NSEventTypeKeyDown, NSMakePoint(0.0, 0.0), option, 0.0, window.windowNumber, null, "", "e", false, 14u,
-		)!!
-		return listOf("system" to systemEvent(14, true, option), "built" to built).joinToString { (name, event) ->
-			val handled = inputView.inputContext?.handleEvent(event)
-			"$name: characters='${event.characters}' window=${event.window != null} handled=$handled " +
-				"text='$text' composing=${state.composingRange}"
+		return listOf<Pair<String, () -> Any?>>(
+			"queued system" to { systemKey(14, option) },
+			"queued built" to { deadKey() },
+			"direct" to { inputView.inputContext?.handleEvent(systemEvent(14, true, option)) },
+		).joinToString { (name, press) -> "$name: ${press()} text='$text' composing=${state.composingRange}" }
+	}
+
+	private fun assertAccentComposes(before: String, press: () -> Unit) {
+		val responder = "${window.firstResponder}"
+		press()
+		if (state.composingRange == null) {
+			fail("no accent is composing: '$text'; responder before=$responder; $focus; ${deadKeyReport()}")
 		}
+		key(14, "e")
+
+		assertEquals("${before}é", text)
+		assertEquals(null, state.composingRange)
 	}
 
 	@Test
 	fun anOptionDeadKeyComposesWithTheNextLetter() {
 		open()
-		systemKey(14, NSEventModifierFlagOption)
-		if (state.composingRange == null) fail("no accent is composing: '$text'; $focus; ${deadKeyReport()}")
-		systemKey(14)
+		assertAccentComposes("") { systemKey(14, NSEventModifierFlagOption) }
+	}
 
-		assertEquals("é", text)
-		assertEquals(null, state.composingRange)
+	@Test
+	fun aDeadKeyAfterALetterComposesWithTheNextLetter() {
+		open()
+		key(7, "x")
+		assertAccentComposes("x") { deadKey() }
 	}
 
 	@Test
