@@ -47,12 +47,7 @@ private class AppKitInputSession(
 		view.attachTo(NSApp?.currentEvent?.window ?: NSApp?.keyWindow)
 		launch { snapshotFlow { request.state.composition }.collect(view::compositionChanged) }
 		launch {
-			snapshotFlow {
-				// The rectangle follows the scroll without observing it.
-				state.scrollState.value
-				state.scrollX
-				request.focusedRectInRoot()
-			}.collect { view.inputContext?.invalidateCharacterCoordinates() }
+			state.caretRectChanges(request).collect { view.inputContext?.invalidateCharacterCoordinates() }
 		}
 		try {
 			session.startInputMethod(request)

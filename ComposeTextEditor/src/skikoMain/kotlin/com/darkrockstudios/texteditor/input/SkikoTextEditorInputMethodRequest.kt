@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.input.TextEditorState as ComposeTextEditorState
@@ -170,6 +171,17 @@ internal fun TextEditorState.canvasBoundsInRoot(): Rect? {
 		right = origin.x + size.width,
 		bottom = origin.y + size.height,
 	)
+}
+
+/**
+ * [request]'s caret rectangle, now and each time a caret move, a scroll or a new layout
+ * changes it. The rectangle itself observes only the first.
+ */
+internal fun TextEditorState.caretRectChanges(request: PlatformTextInputMethodRequest): Flow<Rect?> = snapshotFlow {
+	scrollState.value
+	scrollX
+	lineOffsets
+	request.focusedRectInRoot()
 }
 
 /**
