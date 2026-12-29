@@ -174,13 +174,11 @@ internal fun TextEditorState.canvasBoundsInRoot(): Rect? {
 }
 
 /**
- * [request]'s caret rectangle, now and each time a caret move, a scroll or a new layout
- * changes it. The rectangle itself observes only the first.
+ * [request]'s caret rectangle, now and each time anything it is measured from changes it.
+ * The rectangle itself observes only the caret's offset, so the caret is measured here too.
  */
 internal fun TextEditorState.caretRectChanges(request: PlatformTextInputMethodRequest): Flow<Rect?> = snapshotFlow {
-	scrollState.value
-	scrollX
-	lineOffsets
+	imeCaretInRoot()
 	request.focusedRectInRoot()
 }
 

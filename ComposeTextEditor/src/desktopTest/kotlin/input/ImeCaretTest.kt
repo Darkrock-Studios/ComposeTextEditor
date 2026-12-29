@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.ImeOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.darkrockstudios.texteditor.CharLineOffset
+import com.darkrockstudios.texteditor.state.CaretAffinity
 import com.darkrockstudios.texteditor.TextEditorRange
 import com.darkrockstudios.texteditor.input.SkikoTextEditorInputMethodRequest
 import com.darkrockstudios.texteditor.input.caretRectChanges
@@ -115,6 +116,32 @@ class ImeCaretTest {
 		watching.cancel()
 		assertEquals(CharLineOffset(3, 0), state.cursorPosition)
 		assertTrue(assertNotNull(rects.last()).top > top, "the taller line above pushed the caret down: $rects")
+	}
+
+	@Test
+	fun `a caret that changes rows or sides at one offset reports its new rectangle`() = editorUiTest(
+		initialText = AnnotatedString("word ".repeat(40) + "\nabc \u05D0\u05D1\u05D2"),
+	) {
+		val wrap = CharLineOffset(0, state.lineOffsets[1].wrapStartsAtIndex)
+		val turn = CharLineOffset(1, 4)
+		test.runOnIdle { state.cursor.updatePosition(wrap, CaretAffinity.Downstream) }
+		waitForIdle()
+		val rects = mutableListOf<Rect?>()
+		val request = SkikoTextEditorInputMethodRequest(state, ImeOptions.Default)
+		val watching = CoroutineScope(Dispatchers.Unconfined).launch { state.caretRectChanges(request).collect { rects += it } }
+		val nextRow = assertNotNull(rects.single())
+
+		test.runOnIdle { state.cursor.updatePosition(wrap, CaretAffinity.Upstream) }
+		waitForIdle()
+		assertTrue(assertNotNull(rects.last()).top < nextRow.top, "the caret went up to the row's end: $rects")
+
+		test.runOnIdle { state.cursor.updatePosition(turn, CaretAffinity.Downstream, runSide = CaretAffinity.Upstream) }
+		waitForIdle()
+		val leftToRight = assertNotNull(rects.last())
+		test.runOnIdle { state.cursor.updatePosition(turn, CaretAffinity.Downstream, runSide = CaretAffinity.Downstream) }
+		waitForIdle()
+		watching.cancel()
+		assertTrue(assertNotNull(rects.last()).left > leftToRight.left, "the caret went to the Hebrew's right edge: $rects")
 	}
 
 	@Test
